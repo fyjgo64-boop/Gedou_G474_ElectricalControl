@@ -41,9 +41,9 @@
 
 - 工具链：GNU Arm Embedded 7.2.1（PlatformIO 隔离验证环境）。
 - 结果：0 error，链接成功并生成 ELF/BIN。
-- Flash：PlatformIO 分区统计 16636 bytes（3.2%）。
+- Flash：PlatformIO 分区统计 16972 bytes（3.2%）。
 - RAM：1244 / 131072 bytes（0.9%）。
-- Keil：0 Error、0 Warning，生成 AXF/HEX；Code=15276、RO-data=668、RW-data=96、ZI-data=3776。
+- Keil：0 Error、0 Warning，生成 AXF/HEX；Code=15612、RO-data=668、RW-data=96、ZI-data=3776。
 - 说明：GCC 验证环境的 PlatformIO HAL 包为 V1.6.1；实际 MDK 工程内随附并使用 CubeMX 生成的 V1.6.3 HAL。当前所用 API 在两版本间兼容。
 
 ## 已验证事实
@@ -61,6 +61,8 @@
 - CMSIS-DAP 触发一次前进例程后，运行段实测 CCR=`1550/1550/1450/1450 us`，2 s 后四路自动恢复 `1500 us`；运行计数 1、拒绝计数 0。
 - PB6 实物按键验收通过：按下时 GPIOB IDR bit6=0，松开后 bit6=1；累计 5 次完整按下—松开均触发前进，`key_press_count=5`、`key_start_count=5`、`forward_run_count=5`、拒绝计数 0。运行段 CCR=`1550/1550/1450/1450 us`，2 s 超时后 `forward_active=0` 且四路均回到 `1500 us`。
 - 因 speed=10 的 ±50 us 偏移处于电调起转死区，将 PB6 前进例程提高到 speed=20；运行段 CCR 改为 `1600/1600/1400/1400 us`，2 s 自动停止逻辑不变。
+- PB6 前进例程增加固定点五次平滑 S 曲线：前 500 ms 从 1500 us 平滑加速到目标，保持 1000 ms，后 500 ms 平滑减速回 1500 us；总时长、目标速度、按键和传感器逻辑不变。
+- CMSIS-DAP 分段采样确认 S 曲线生效：起点四路 1500 us；加速段依次采得 `1508/1508/1492/1492`、`1560/1560/1440/1440`；匀速为 `1600/1600/1400/1400`；减速段采得 `1583/1583/1417/1417`、`1528/1528/1472/1472`；结束后四路回到 1500 us，阶段按 RAMP_UP/CRUISE/RAMP_DOWN/IDLE 正确切换。
 - 最新统一调试快照读取到 raw/stable=`0x41`，逐路值仅 IN1 与 IN7 为 1，正确对应后右/后左双管遮挡；其余 IN2~IN6、IN8 为 0。
 - HWT101 连续快照中有效帧在 1 s 内由 261 增至 361，角度/角速度时间戳同步增加，Yaw 从 159.197° 更新到 159.214°，校验错误和 DMA 溢出均为 0；静止时三轴角速度为 0。
 - 已通过 Horco CMSIS-DAP v2 实机下载并校验；最终固定 115200 的 5 秒测试中 SysTick 为 5114 ms，HWT101 收到 512 个有效帧、0 溢出、0 个校验错误，Yaw 与角速度状态有效。

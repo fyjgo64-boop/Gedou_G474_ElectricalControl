@@ -25,6 +25,7 @@ typedef enum
 bool Motor_InitSafe(uint32_t now_ms);
 void Motor_Process(uint32_t now_ms);
 bool Motor_SetPulseUs(MotorId_t motor, uint16_t pulse_us, uint32_t now_ms);
+bool Chassis_CommandDeltaUs(Motion_t motion, uint16_t delta_us, uint32_t now_ms);
 bool Chassis_CommandLegacy(Motion_t motion, uint8_t speed, uint32_t now_ms);
 void Chassis_Stop(void);
 bool Motor_IsReady(void);

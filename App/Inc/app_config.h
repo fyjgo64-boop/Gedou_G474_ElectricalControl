@@ -12,7 +12,12 @@
 #define MOTOR_COMMAND_TIMEOUT_MS            250U
 #define DEBUG_FORWARD_SPEED                   20U
 #define DEBUG_FORWARD_RUN_MS                2000U
+#define DEBUG_FORWARD_RAMP_MS                500U
 #define DEBUG_KEY_DEBOUNCE_MS                 20U
+
+#if ((2U * DEBUG_FORWARD_RAMP_MS) > DEBUG_FORWARD_RUN_MS)
+#error "DEBUG_FORWARD_RAMP_MS is too long for DEBUG_FORWARD_RUN_MS"
+#endif
 
 #define LEGACY_NORMAL_SPEED                  20U
 #define LEGACY_IMPACT_SPEED                  30U

@@ -5,6 +5,14 @@
 #include <stdint.h>
 #include "hwt101.h"
 
+typedef enum
+{
+  DEBUG_FORWARD_IDLE = 0,
+  DEBUG_FORWARD_RAMP_UP,
+  DEBUG_FORWARD_CRUISE,
+  DEBUG_FORWARD_RAMP_DOWN
+} DebugForwardPhase_t;
+
 typedef struct
 {
   uint8_t raw_mask;
@@ -20,6 +28,8 @@ typedef struct
   uint32_t key_press_count;
   uint32_t key_start_count;
   bool forward_active;
+  DebugForwardPhase_t forward_phase;
+  uint16_t forward_delta_us;
   uint32_t forward_start_tick_ms;
   uint32_t forward_run_count;
   uint32_t forward_rejected_count;

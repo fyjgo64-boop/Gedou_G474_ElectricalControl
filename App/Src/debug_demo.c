@@ -11,6 +11,8 @@ static bool s_key_candidate_pressed;
 static bool s_key_press_seen;
 static uint32_t s_key_candidate_since_ms;
 
+#define DEBUG_SCURVE_Q16_ONE 65536UL
+
 static void DebugDemo_UpdateInputs(void)
 {
   const SensorSnapshot_t sensors = Sensor_GetSnapshot();
@@ -67,6 +69,86 @@ static void DebugDemo_UpdateKey(uint32_t now_ms)
   }
 }
 
+static uint32_t DebugDemo_GetSCurveQ16(uint32_t ramp_elapsed_ms)
+{
+  uint64_t x;
+  uint64_t x2;
+  uint64_t x3;
+  uint64_t x4;
+  uint64_t x5;
+  int64_t curve;
+
+  if (ramp_elapsed_ms >= DEBUG_FORWARD_RAMP_MS)
+  {
+    return DEBUG_SCURVE_Q16_ONE;
+  }
+
+  x = ((uint64_t)ramp_elapsed_ms * DEBUG_SCURVE_Q16_ONE) /
+      DEBUG_FORWARD_RAMP_MS;
+  x2 = (x * x) >> 16U;
+  x3 = (x2 * x) >> 16U;
+  x4 = (x3 * x) >> 16U;
+  x5 = (x4 * x) >> 16U;
+  /* Quintic smoothstep: 6x^5 - 15x^4 + 10x^3. */
+  curve = (6LL * (int64_t)x5) - (15LL * (int64_t)x4) +
+          (10LL * (int64_t)x3);
+
+  if (curve < 0LL)
+  {
+    return 0U;
+  }
+  if (curve > (int64_t)DEBUG_SCURVE_Q16_ONE)
+  {
+    return DEBUG_SCURVE_Q16_ONE;
+  }
+  return (uint32_t)curve;
+}
+
+static uint16_t DebugDemo_GetForwardDeltaUs(uint32_t elapsed_ms)
+{
+  const uint16_t target_delta_us = (uint16_t)DEBUG_FORWARD_SPEED * 5U;
+  uint32_t curve_q16;
+
+  if (elapsed_ms < DEBUG_FORWARD_RAMP_MS)
+  {
+    g_debug_demo_state.forward_phase = DEBUG_FORWARD_RAMP_UP;
+    curve_q16 = DebugDemo_GetSCurveQ16(elapsed_ms);
+    return (uint16_t)(((uint32_t)target_delta_us * curve_q16 + 32768U) >> 16U);
+  }
+
+  if (elapsed_ms < (DEBUG_FORWARD_RUN_MS - DEBUG_FORWARD_RAMP_MS))
+  {
+    g_debug_demo_state.forward_phase = DEBUG_FORWARD_CRUISE;
+    return target_delta_us;
+  }
+
+  g_debug_demo_state.forward_phase = DEBUG_FORWARD_RAMP_DOWN;
+  curve_q16 = DebugDemo_GetSCurveQ16(
+    elapsed_ms - (DEBUG_FORWARD_RUN_MS - DEBUG_FORWARD_RAMP_MS));
+  return (uint16_t)(target_delta_us -
+                    (((uint32_t)target_delta_us * curve_q16 + 32768U) >> 16U));
+}
+
+static bool DebugDemo_ApplyForward(uint32_t now_ms)
+{
+  const uint32_t elapsed_ms =
+    (uint32_t)(now_ms - g_debug_demo_state.forward_start_tick_ms);
+
+  g_debug_demo_state.forward_delta_us =
+    DebugDemo_GetForwardDeltaUs(elapsed_ms);
+  return Chassis_CommandDeltaUs(MOTION_GO,
+                                g_debug_demo_state.forward_delta_us,
+                                now_ms);
+}
+
+static void DebugDemo_StopForward(void)
+{
+  Chassis_Stop();
+  g_debug_demo_state.forward_active = false;
+  g_debug_demo_state.forward_phase = DEBUG_FORWARD_IDLE;
+  g_debug_demo_state.forward_delta_us = 0U;
+}
+
 void DebugDemo_Init(uint32_t now_ms)
 {
   const bool initial_pressed = DebugDemo_ReadKeyPressed();
@@ -90,15 +172,13 @@ void DebugDemo_Process(uint32_t now_ms)
     if ((uint32_t)(now_ms - g_debug_demo_state.forward_start_tick_ms) >=
         DEBUG_FORWARD_RUN_MS)
     {
-      Chassis_Stop();
-      g_debug_demo_state.forward_active = false;
+      DebugDemo_StopForward();
       return;
     }
 
-    if (!Chassis_CommandLegacy(MOTION_GO, DEBUG_FORWARD_SPEED, now_ms))
+    if (!DebugDemo_ApplyForward(now_ms))
     {
-      Chassis_Stop();
-      g_debug_demo_state.forward_active = false;
+      DebugDemo_StopForward();
       ++g_debug_demo_state.forward_rejected_count;
     }
     return;
@@ -117,11 +197,12 @@ void DebugDemo_Process(uint32_t now_ms)
   g_debug_demo_state.key_start_pending = false;
   g_debug_demo_state.forward_start_tick_ms = now_ms;
   g_debug_demo_state.forward_active = true;
+  g_debug_demo_state.forward_phase = DEBUG_FORWARD_RAMP_UP;
+  g_debug_demo_state.forward_delta_us = 0U;
   ++g_debug_demo_state.forward_run_count;
-  if (!Chassis_CommandLegacy(MOTION_GO, DEBUG_FORWARD_SPEED, now_ms))
+  if (!DebugDemo_ApplyForward(now_ms))
   {
-    Chassis_Stop();
-    g_debug_demo_state.forward_active = false;
+    DebugDemo_StopForward();
     ++g_debug_demo_state.forward_rejected_count;
   }
 }

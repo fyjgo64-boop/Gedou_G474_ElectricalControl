@@ -12,6 +12,15 @@ static const uint32_t s_channels[MOTOR_COUNT] =
   BOARD_MOTOR4_CHANNEL
 };
 
+static const int8_t s_motion_direction[5][MOTOR_COUNT] =
+{
+  { 0,  0,  0,  0},
+  { 1,  1, -1, -1},
+  {-1, -1,  1,  1},
+  {-1, -1, -1, -1},
+  { 1,  1,  1,  1}
+};
+
 static bool s_ready;
 static bool s_fault;
 static bool s_command_active;
@@ -133,18 +142,9 @@ bool Motor_SetPulseUs(MotorId_t motor, uint16_t pulse_us, uint32_t now_ms)
   return true;
 }
 
-bool Chassis_CommandLegacy(Motion_t motion, uint8_t speed, uint32_t now_ms)
+bool Chassis_CommandDeltaUs(Motion_t motion, uint16_t delta_us, uint32_t now_ms)
 {
-  static const int8_t direction[5][MOTOR_COUNT] =
-  {
-    { 0,  0,  0,  0},
-    { 1,  1, -1, -1},
-    {-1, -1,  1,  1},
-    {-1, -1, -1, -1},
-    { 1,  1,  1,  1}
-  };
   uint32_t index;
-  uint16_t delta_us;
 
   if (s_fault || !s_ready || ((uint32_t)motion > (uint32_t)MOTION_LEFT))
   {
@@ -152,21 +152,30 @@ bool Chassis_CommandLegacy(Motion_t motion, uint8_t speed, uint32_t now_ms)
     return false;
   }
 
-  if (speed > 100U)
+  if (delta_us > (MOTOR_PWM_MAX_US - MOTOR_PWM_NEUTRAL_US))
   {
-    speed = 100U;
+    delta_us = MOTOR_PWM_MAX_US - MOTOR_PWM_NEUTRAL_US;
   }
-  delta_us = (uint16_t)speed * 5U;
 
   for (index = 0U; index < MOTOR_COUNT; ++index)
   {
     const int32_t pulse_us = (int32_t)MOTOR_PWM_NEUTRAL_US +
-                             ((int32_t)direction[motion][index] * (int32_t)delta_us);
+                             ((int32_t)s_motion_direction[motion][index] *
+                              (int32_t)delta_us);
     __HAL_TIM_SET_COMPARE(&htim2, s_channels[index], Motor_ClampPulse((uint16_t)pulse_us));
   }
   s_last_command_tick_ms = now_ms;
-  s_command_active = (motion != MOTION_STOP);
+  s_command_active = (motion != MOTION_STOP) && (delta_us != 0U);
   return true;
+}
+
+bool Chassis_CommandLegacy(Motion_t motion, uint8_t speed, uint32_t now_ms)
+{
+  if (speed > 100U)
+  {
+    speed = 100U;
+  }
+  return Chassis_CommandDeltaUs(motion, (uint16_t)speed * 5U, now_ms);
 }
 
 void Chassis_Stop(void)
