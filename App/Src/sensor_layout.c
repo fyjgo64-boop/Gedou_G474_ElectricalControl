@@ -36,6 +36,31 @@ static SensorPosition_t SensorLayout_DecodeSingle(uint8_t mask)
   return SENSOR_POSITION_NONE;
 }
 
+static SensorPattern_t SensorLayout_DecodePattern(uint8_t mask, uint8_t detection_count)
+{
+  if (mask == 0U)
+  {
+    return SENSOR_PATTERN_NONE;
+  }
+  if (detection_count == 1U)
+  {
+    return SENSOR_PATTERN_SINGLE;
+  }
+  if (mask == SENSOR_MASK_FRONT_STRAIGHT)
+  {
+    return SENSOR_PATTERN_FRONT_STRAIGHT_PAIR;
+  }
+  if (mask == SENSOR_MASK_FRONT_45)
+  {
+    return SENSOR_PATTERN_FRONT_45_PAIR;
+  }
+  if (mask == SENSOR_MASK_REAR)
+  {
+    return SENSOR_PATTERN_REAR_PAIR;
+  }
+  return SENSOR_PATTERN_MULTIPLE_OTHER;
+}
+
 void SensorLayout_Update(uint8_t stable_mask)
 {
   g_sensor_layout_state.stable_mask = stable_mask;
@@ -47,6 +72,8 @@ void SensorLayout_Update(uint8_t stable_mask)
   g_sensor_layout_state.right_mask = stable_mask & SENSOR_MASK_RIGHT_HEMISPHERE;
   g_sensor_layout_state.detection_count = SensorLayout_CountBits(stable_mask);
   g_sensor_layout_state.single_position = SensorLayout_DecodeSingle(stable_mask);
+  g_sensor_layout_state.exact_pattern =
+    SensorLayout_DecodePattern(stable_mask, g_sensor_layout_state.detection_count);
 }
 
 SensorLayoutState_t SensorLayout_GetState(void)

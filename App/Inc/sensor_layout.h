@@ -19,6 +19,16 @@
   ((uint8_t)(SENSOR_MASK_RIGHT_SIDE | SENSOR_MASK_REAR_RIGHT | \
              SENSOR_MASK_FRONT_RIGHT_45 | SENSOR_MASK_FRONT_RIGHT_STRAIGHT))
 
+typedef enum
+{
+  SENSOR_PATTERN_NONE = 0,
+  SENSOR_PATTERN_SINGLE,
+  SENSOR_PATTERN_FRONT_STRAIGHT_PAIR,
+  SENSOR_PATTERN_FRONT_45_PAIR,
+  SENSOR_PATTERN_REAR_PAIR,
+  SENSOR_PATTERN_MULTIPLE_OTHER
+} SensorPattern_t;
+
 typedef struct
 {
   uint8_t stable_mask;
@@ -30,6 +40,7 @@ typedef struct
   uint8_t right_mask;
   uint8_t detection_count;
   SensorPosition_t single_position;
+  SensorPattern_t exact_pattern;
 } SensorLayoutState_t;
 
 /* Global on purpose: Keil Watch can inspect it from every source context. */
