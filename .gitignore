@@ -1,0 +1,10 @@
+.pio/
+.vscode/
+build/
+MDK-ARM/Gedou_G474/
+MDK-ARM/*.dep
+MDK-ARM/*.uvguix.*
+*.bak
+*.tmp
+MXTmpFiles/
+work/
