@@ -138,10 +138,10 @@ bool Chassis_CommandLegacy(Motion_t motion, uint8_t speed, uint32_t now_ms)
   static const int8_t direction[5][MOTOR_COUNT] =
   {
     { 0,  0,  0,  0},
-    { 1, -1, -1, -1},
-    {-1,  1,  1,  1},
-    {-1,  1, -1, -1},
-    { 1, -1,  1,  1}
+    { 1,  1, -1, -1},
+    {-1, -1,  1,  1},
+    {-1, -1, -1, -1},
+    { 1,  1,  1,  1}
   };
   uint32_t index;
   uint16_t delta_us;

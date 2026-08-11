@@ -13,7 +13,6 @@ static volatile uint32_t s_overflow_count;
 ImuState_t g_hwt101_state;
 static uint8_t s_frame[HWT101_FRAME_SIZE];
 static uint8_t s_frame_index;
-static uint32_t s_last_rate_tick_ms;
 uint32_t g_hwt101_valid_frame_count;
 static uint32_t s_checksum_error_count;
 
@@ -39,18 +38,23 @@ static bool Hwt101_ChecksumIsValid(const uint8_t *frame)
 
 static void Hwt101_DecodeFrame(uint32_t now_ms)
 {
-  /* HWT101 places calibrated Z rate and Yaw at DATA3 (bytes 6/7). */
+  const int16_t calibrated_x = Hwt101_ReadInt16Le(&s_frame[2]);
+  const int16_t calibrated_y = Hwt101_ReadInt16Le(&s_frame[4]);
   const int16_t calibrated_z = Hwt101_ReadInt16Le(&s_frame[6]);
 
   if (s_frame[1] == HWT101_ANGULAR_VELOCITY_FRAME)
   {
+    g_hwt101_state.roll_rate_dps = ((float)calibrated_x * 2000.0F) / 32768.0F;
+    g_hwt101_state.pitch_rate_dps = ((float)calibrated_y * 2000.0F) / 32768.0F;
     g_hwt101_state.yaw_rate_dps = ((float)calibrated_z * 2000.0F) / 32768.0F;
-    s_last_rate_tick_ms = now_ms;
+    g_hwt101_state.last_rate_update_tick_ms = now_ms;
   }
   else if (s_frame[1] == HWT101_ANGLE_FRAME)
   {
+    g_hwt101_state.roll_deg = ((float)calibrated_x * 180.0F) / 32768.0F;
+    g_hwt101_state.pitch_deg = ((float)calibrated_y * 180.0F) / 32768.0F;
     g_hwt101_state.yaw_deg = ((float)calibrated_z * 180.0F) / 32768.0F;
-    g_hwt101_state.last_update_tick_ms = now_ms;
+    g_hwt101_state.last_angle_update_tick_ms = now_ms;
     g_hwt101_state.valid = true;
   }
 }
@@ -117,7 +121,6 @@ bool Hwt101_Init(void)
   s_tail = 0U;
   s_overflow_count = 0U;
   s_frame_index = 0U;
-  s_last_rate_tick_ms = 0U;
   g_hwt101_valid_frame_count = 0U;
   s_checksum_error_count = 0U;
   memset(&g_hwt101_state, 0, sizeof(g_hwt101_state));
@@ -138,13 +141,15 @@ void Hwt101_Process(uint32_t now_ms)
   }
 
   if (g_hwt101_state.valid &&
-      ((uint32_t)(now_ms - g_hwt101_state.last_update_tick_ms) > HWT101_DATA_TIMEOUT_MS))
+      ((uint32_t)(now_ms - g_hwt101_state.last_angle_update_tick_ms) > HWT101_DATA_TIMEOUT_MS))
   {
     g_hwt101_state.valid = false;
   }
-  if ((s_last_rate_tick_ms != 0U) &&
-      ((uint32_t)(now_ms - s_last_rate_tick_ms) > HWT101_DATA_TIMEOUT_MS))
+  if ((g_hwt101_state.last_rate_update_tick_ms != 0U) &&
+      ((uint32_t)(now_ms - g_hwt101_state.last_rate_update_tick_ms) > HWT101_DATA_TIMEOUT_MS))
   {
+    g_hwt101_state.roll_rate_dps = 0.0F;
+    g_hwt101_state.pitch_rate_dps = 0.0F;
     g_hwt101_state.yaw_rate_dps = 0.0F;
   }
 }

@@ -9,7 +9,7 @@
 - TIM2：PA0~PA3 对应 CH1~CH4，1 MHz 计数，20 ms 周期，四路初始 1500 us。
 - 数字输入：PA5、PA6、PB0、PB1、PB12~PB15，内部上拉、低电平有效。
 - USART3：PB10/PB11，115200 8N1，DMA1 Channel 1 RX + IDLE。
-- UART4：PC10/PC11，115200 8N1，DMA1 Channel 2 RX + IDLE；实机已确认 HWT101 使用 115200，并按官方 11 字节 TTL 协议解析 Yaw 与校准 Z 轴角速度。
+- UART4：PC10/PC11，115200 8N1，DMA1 Channel 2 RX + IDLE；实机已确认 HWT101 使用 115200，并按官方 11 字节 TTL 协议解析 Roll/Pitch/Yaw 与三轴角速度。
 - SWD：PA13/PA14 保留。
 
 ## 光电管空间映射
@@ -31,11 +31,16 @@
 
 组合遮挡实测：前方两直管=`0x24`，前方两只水平俯角45°=`0x18`，后方两只=`0x41`。代码分别解析为 `FRONT_STRAIGHT_PAIR`、`FRONT_45_PAIR` 和 `REAR_PAIR`。
 
-## 单电机台架测试
+## Keil 实时调试例程
 
-`motor_bench` 提供安全的电机确认入口。实测顺序为 M1=右前、M2=右后、M3=左前、M4=左后；M2 极性与其余三路相反。向 `g_motor_bench_request` 写入 `1~4` 可请求对应车轮短时物理前进，写入 5 可请求四轮同时物理前进。
+`debug_demo.c/.h` 只保留三类调试内容：8 路光电管、HWT101 姿态和整车前进。Keil Watch 中展开 `g_debug_demo_state` 即可同时查看：
 
-将 `g_motor_bench_loop_enabled` 置 1 后，四轮同时慢速向前运行 2 s，随后停止 3 s，每 5 s 开始下一轮。对应脉宽为 M1/M3/M4=`1600 us`、M2=`1400 us`。置 0 后不再调度新动作。
+- `raw_mask`、`stable_mask` 和 `detected[0..7]`，其中数组下标 0~7 分别对应 IN1~IN8；
+- `imu.roll_deg/pitch_deg/yaw_deg`、三轴角速度、有效标志和更新时间；
+- HWT101 有效帧、校验错误、DMA 环形缓冲溢出计数；
+- 前进例程的运行状态和计数。
+
+电机顺序为 M1=右前、M2=右后、M3=左前、M4=左后。左右电机因镜像安装，整车前进矩阵为 `+,+,-,-`。向 `g_forward_demo_request` 写入 `1` 后，车辆以 speed=10 低速前进 2 s 并自动停止；运行 PWM 为 `1550/1550/1450/1450 us`，停止为四路 `1500 us`。上电默认不运行且不循环。
 
 ## 目录
 

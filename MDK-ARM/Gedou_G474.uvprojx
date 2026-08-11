@@ -648,9 +648,9 @@
               <FilePath>../App/Src/motor_driver.c</FilePath>
             </File>
             <File>
-              <FileName>motor_bench.c</FileName>
+              <FileName>debug_demo.c</FileName>
               <FileType>1</FileType>
-              <FilePath>../App/Src/motor_bench.c</FilePath>
+              <FilePath>../App/Src/debug_demo.c</FilePath>
             </File>
             <File>
               <FileName>sensor_driver.c</FileName>
