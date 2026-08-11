@@ -5,13 +5,13 @@
 - 在当前目录创建 STM32G474CEU6 / UFQFPN48 HAL 工程，不复用任何 F407 HAL、CMSIS、startup 或 system 文件。
 - 使用 STM32CubeMX 6.18.1 和 STM32CubeG4 V1.6.3 生成 MDK-ARM 工程。
 - 按 CubeMX “每个外设生成独立 `.c/.h`”模式生成 `gpio`、`dma`、`tim`、`usart` 文件。
-- 使用 HSI16 + PLL 配置芯片最高 170 MHz 系统时钟；HSE 引脚保留但不使用未知晶振频率。
+- 使用板级 `.ioc` 中的 HSE=24 MHz，经 PLL M=6、N=85、R=2 配置芯片最高 170 MHz 系统时钟。
 - 配置 TIM2 CH1~CH4 产生 50 Hz 电调/舵机脉冲，并加入上电中位、2 s 安全保持、命令超时回中位和运行时时钟校验。
 - 配置 8 路低有效数字输入，并加入 1 ms 扫描、5 ms 软件去抖和集中 IN1~IN8 映射。
 - 配置 USART3 视觉通信和 UART4 HWT101 通信的 DMA + Receive-to-IDLE 非阻塞接收框架。
 - 实现兼容旧 7 字节 `0xBB/0x01`、`0xBB/0x02` 视觉协议的长度、帧头和方向范围检查。
-- HWT101 仅保留原始数据接收和 `ImuState_t` 接口，未猜测其数据帧协议。
-- 初始化 Git，并通过 ARM GCC 完成一次全量编译验证。
+- 按 HWT101 官方 TTL 协议实现 11 字节帧同步、校验和、异常重同步、Yaw/校准 Z 轴角速度换算、500 ms 数据超时及诊断计数。
+- 初始化 Git，并通过 ARM GCC 及 Keil MDK 5.40 / ARM Compiler 5.06 完成全量编译验证。
 
 ## 修改文件
 
@@ -26,24 +26,25 @@
 
 - MCU：STM32G474CEU6，UFQFPN48。
 - 调试：PA13=SWDIO，PA14=SWCLK。
-- 系统时钟：HSI=16 MHz，PLL M=4、N=85、R=2，SYSCLK/HCLK/PCLK1/PCLK2=170 MHz，Flash Latency=4，Voltage Scale 1 Boost。
-- HSE：PF0/PF1 配置为外部晶振引脚并锁定，但 `PLLSource=HSI`。
+- 系统时钟：HSE=24 MHz，PLL M=6、N=85、R=2，SYSCLK/HCLK/PCLK1/PCLK2=170 MHz，Flash Latency=4，Voltage Scale 1 Boost。
+- HSE：PF0/PF1 配置为外部晶振，`PLLSource=HSE`；若晶振不起振，初始化进入 `Error_Handler()`，不会启动电机 PWM。
 - TIM2 输入时钟：170 MHz；PSC=169，计数频率=1 MHz；ARR=19999；CH1~CH4 初始 CCR=1500。
 - USART3：PB10 TX、PB11 RX、115200 8N1；RX=DMA1 Channel 1。
-- UART4：PC10 TX、PC11 RX、暂定 115200 8N1；RX=DMA1 Channel 2。
+- UART4：PC10 TX、PC11 RX、9600 8N1；RX=DMA1 Channel 2，Receive-to-IDLE。
 - GPIO：IN1~IN8 与 KEY1/KEY2 均为输入上拉；未使用且可配置的 GPIO 设为 Analog/No Pull。
 
 ## 编译结果
 
 - 工具链：GNU Arm Embedded 7.2.1（PlatformIO 隔离验证环境）。
 - 结果：0 error，链接成功并生成 ELF/BIN。
-- Flash：PlatformIO 分区统计 13952 bytes（2.7%）；`arm-none-eabi-size` 的 text+data 为 14440 bytes。
-- RAM：1092 / 131072 bytes（0.8%）。
+- Flash：PlatformIO 分区统计 15600 bytes（3.0%）。
+- RAM：1120 / 131072 bytes（0.9%）。
+- Keil：0 Error、0 Warning，生成 AXF/HEX；Code=14304、RO-data=668、RW-data=92、ZI-data=3652。
 - 说明：GCC 验证环境的 PlatformIO HAL 包为 V1.6.1；实际 MDK 工程内随附并使用 CubeMX 生成的 V1.6.3 HAL。当前所用 API 在两版本间兼容。
 
 ## 已验证事实
 
-- CubeMX 生成的 `SystemClock_Config()` 明确使用 HSI PLL，并设置 170 MHz 和 `FLASH_LATENCY_4`。
+- CubeMX 生成的 `SystemClock_Config()` 明确使用 24 MHz HSE PLL，并设置 170 MHz 和 `FLASH_LATENCY_4`。
 - `Motor_InitSafe()` 在 PWM 启动前先写四路 1500 us，并检查 TIM2 实际时钟、1 MHz tick 和 20 ms 周期。
 - PA0~PA3 的 TIM2 复用、PB10/PB11 的 USART3 复用、PC10/PC11 的 UART4 复用均由 CubeMX 生成。
 - SWD 引脚未被复用。
@@ -51,8 +52,8 @@
 
 ## 仍待用户确认
 
-- HSE 晶振实际频率；确认前继续使用内部 HSI 作为 170 MHz PLL 源。
-- HWT101TTL 的实际波特率和官方帧格式。当前 115200 只是明确标注的编译占位值，`ImuState_t.valid` 保持 false。
+- 核心板实物晶振丝印是否与 `.ioc` 的 24 MHz 板级参数一致；下载前请目视核对一次。
+- HWT101 是否仍保持出厂默认 9600 波特率，以及输出内容中是否启用了 0x52/0x53 帧；若曾用上位机改过配置，需要恢复默认或同步修改 UART4。
 - IN1~IN8 到 FRONT_LEFT、FRONT_RIGHT、SIDE_LEFT、SIDE_RIGHT、REAR_A、REAR_B、EDGE_LEFT、EDGE_RIGHT 的机械位置映射。
 - KEY1 / KEY2 中哪个是正式启动键；当前 App 未擅自绑定启动动作。
 - STAB-LS61BGS 黑线 NO 输出对 3.3 V GPIO 的电气安全和实际低有效逻辑。
@@ -65,8 +66,8 @@
 3. 使用受限电源逐路测试 1000 / 1500 / 2000 us，确认电调方向和安全停机行为。
 4. 逐路短接/释放 IN1~IN8，观察 `Sensor_GetSnapshot()` 的 raw/stable mask，确认低有效和去抖。
 5. 向 USART3 发送 7 字节测试帧，观察 `VisionProtocol_GetState()` 和计数器。
-6. 提供 HWT101 手册、当前配置和一段原始串口抓包后，再实现 yaw 解析与闭环。
+6. HWT101 TX 接 PC11/UART4_RX、RX 接 PC10/UART4_TX、GND 共地；观察 `Hwt101_GetState()`、有效帧数和校验错误数，旋转传感器核对 Yaw 正负方向。
 
 ## 当前阶段边界
 
-本次完成安全底层和 Phase 0~4 的接口框架；未实现 CLIMB/SEARCH/TRACK/ATTACK 等整车状态机，也未在协议未知时实现 HWT101 yaw 闭环。这样可以先完成时钟、PWM、GPIO 和串口的台架验收，再继续迁移行为逻辑。
+本次完成安全底层和 Phase 0~4 的接口框架，并完成 HWT101 数据接收解析；尚未实现 CLIMB/SEARCH/TRACK/ATTACK 等整车状态机及基于 Yaw 的运动闭环。应先完成时钟、PWM、GPIO、视觉串口和陀螺仪的台架验收，再继续迁移行为逻辑。

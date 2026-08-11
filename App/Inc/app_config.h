@@ -24,9 +24,10 @@
 #define VISION_RX_DMA_SIZE                    64U
 #define VISION_RX_RING_SIZE                  128U
 
-/* TODO: This is only a build-time placeholder until the HWT101 settings are confirmed. */
-#define HWT101_UART_BAUD_PLACEHOLDER      115200U
+#define HWT101_UART_BAUD                    9600U
 #define HWT101_RX_DMA_SIZE                    64U
 #define HWT101_RX_RING_SIZE                  128U
+#define HWT101_FRAME_SIZE                      11U
+#define HWT101_DATA_TIMEOUT_MS                500U
 
 #endif /* APP_CONFIG_H */

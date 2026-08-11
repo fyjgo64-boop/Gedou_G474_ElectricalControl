@@ -2,7 +2,6 @@
 #define HWT101_H
 
 #include <stdbool.h>
-#include <stddef.h>
 #include <stdint.h>
 
 typedef struct
@@ -14,10 +13,12 @@ typedef struct
 } ImuState_t;
 
 bool Hwt101_Init(void);
+void Hwt101_Process(uint32_t now_ms);
 void Hwt101_OnRxEvent(uint16_t size);
 void Hwt101_OnError(void);
-size_t Hwt101_ReadRaw(uint8_t *destination, size_t capacity);
 ImuState_t Hwt101_GetState(void);
 uint32_t Hwt101_GetOverflowCount(void);
+uint32_t Hwt101_GetValidFrameCount(void);
+uint32_t Hwt101_GetChecksumErrorCount(void);
 
 #endif /* HWT101_H */

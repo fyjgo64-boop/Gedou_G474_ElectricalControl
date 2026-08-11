@@ -2,7 +2,10 @@
 .vscode/
 build/
 MDK-ARM/Gedou_G474/
+MDK-ARM/DebugConfig/
+MDK-ARM/RTE/
 MDK-ARM/*.dep
+MDK-ARM/*.lst
 MDK-ARM/*.uvguix.*
 *.bak
 *.tmp

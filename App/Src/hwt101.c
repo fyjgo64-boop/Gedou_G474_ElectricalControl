@@ -10,6 +10,95 @@ static volatile uint16_t s_head;
 static volatile uint16_t s_tail;
 static volatile uint32_t s_overflow_count;
 static ImuState_t s_state;
+static uint8_t s_frame[HWT101_FRAME_SIZE];
+static uint8_t s_frame_index;
+static uint32_t s_last_rate_tick_ms;
+static uint32_t s_valid_frame_count;
+static uint32_t s_checksum_error_count;
+
+#define HWT101_HEADER_BYTE              0x55U
+#define HWT101_ANGULAR_VELOCITY_FRAME   0x52U
+#define HWT101_ANGLE_FRAME              0x53U
+
+static int16_t Hwt101_ReadInt16Le(const uint8_t *bytes)
+{
+  return (int16_t)((uint16_t)bytes[0] | ((uint16_t)bytes[1] << 8U));
+}
+
+static bool Hwt101_ChecksumIsValid(const uint8_t *frame)
+{
+  uint8_t checksum = 0U;
+  uint8_t index;
+  for (index = 0U; index < (HWT101_FRAME_SIZE - 1U); ++index)
+  {
+    checksum = (uint8_t)(checksum + frame[index]);
+  }
+  return checksum == frame[HWT101_FRAME_SIZE - 1U];
+}
+
+static void Hwt101_DecodeFrame(uint32_t now_ms)
+{
+  /* HWT101 places calibrated Z rate and Yaw at DATA3 (bytes 6/7). */
+  const int16_t calibrated_z = Hwt101_ReadInt16Le(&s_frame[6]);
+
+  if (s_frame[1] == HWT101_ANGULAR_VELOCITY_FRAME)
+  {
+    s_state.yaw_rate_dps = ((float)calibrated_z * 2000.0F) / 32768.0F;
+    s_last_rate_tick_ms = now_ms;
+  }
+  else if (s_frame[1] == HWT101_ANGLE_FRAME)
+  {
+    s_state.yaw_deg = ((float)calibrated_z * 180.0F) / 32768.0F;
+    s_state.last_update_tick_ms = now_ms;
+    s_state.valid = true;
+  }
+}
+
+static void Hwt101_ResynchronizeFrame(void)
+{
+  uint8_t index;
+  for (index = 1U; index < HWT101_FRAME_SIZE; ++index)
+  {
+    if (s_frame[index] == HWT101_HEADER_BYTE)
+    {
+      s_frame_index = (uint8_t)(HWT101_FRAME_SIZE - index);
+      memmove(s_frame, &s_frame[index], s_frame_index);
+      return;
+    }
+  }
+  s_frame_index = 0U;
+}
+
+static void Hwt101_ParseByte(uint8_t byte, uint32_t now_ms)
+{
+  if (s_frame_index == 0U)
+  {
+    if (byte != HWT101_HEADER_BYTE)
+    {
+      return;
+    }
+    s_frame[s_frame_index++] = byte;
+    return;
+  }
+
+  s_frame[s_frame_index++] = byte;
+  if (s_frame_index < HWT101_FRAME_SIZE)
+  {
+    return;
+  }
+
+  if (Hwt101_ChecksumIsValid(s_frame))
+  {
+    ++s_valid_frame_count;
+    Hwt101_DecodeFrame(now_ms);
+    s_frame_index = 0U;
+  }
+  else
+  {
+    ++s_checksum_error_count;
+    Hwt101_ResynchronizeFrame();
+  }
+}
 
 static bool Hwt101_StartReceive(void)
 {
@@ -26,13 +115,36 @@ bool Hwt101_Init(void)
   s_head = 0U;
   s_tail = 0U;
   s_overflow_count = 0U;
+  s_frame_index = 0U;
+  s_last_rate_tick_ms = 0U;
+  s_valid_frame_count = 0U;
+  s_checksum_error_count = 0U;
   memset(&s_state, 0, sizeof(s_state));
-  /* Parsing intentionally remains disabled until the exact HWT101 frame format is confirmed. */
-  if (huart4.Init.BaudRate != HWT101_UART_BAUD_PLACEHOLDER)
+  if (huart4.Init.BaudRate != HWT101_UART_BAUD)
   {
     return false;
   }
   return Hwt101_StartReceive();
+}
+
+void Hwt101_Process(uint32_t now_ms)
+{
+  while (s_tail != s_head)
+  {
+    const uint8_t byte = s_ring[s_tail];
+    s_tail = (uint16_t)((s_tail + 1U) % HWT101_RX_RING_SIZE);
+    Hwt101_ParseByte(byte, now_ms);
+  }
+
+  if (s_state.valid && ((uint32_t)(now_ms - s_state.last_update_tick_ms) > HWT101_DATA_TIMEOUT_MS))
+  {
+    s_state.valid = false;
+  }
+  if ((s_last_rate_tick_ms != 0U) &&
+      ((uint32_t)(now_ms - s_last_rate_tick_ms) > HWT101_DATA_TIMEOUT_MS))
+  {
+    s_state.yaw_rate_dps = 0.0F;
+  }
 }
 
 void Hwt101_OnRxEvent(uint16_t size)
@@ -62,21 +174,6 @@ void Hwt101_OnError(void)
   (void)Hwt101_StartReceive();
 }
 
-size_t Hwt101_ReadRaw(uint8_t *destination, size_t capacity)
-{
-  size_t count = 0U;
-  if (destination == NULL)
-  {
-    return 0U;
-  }
-  while ((s_tail != s_head) && (count < capacity))
-  {
-    destination[count++] = s_ring[s_tail];
-    s_tail = (uint16_t)((s_tail + 1U) % HWT101_RX_RING_SIZE);
-  }
-  return count;
-}
-
 ImuState_t Hwt101_GetState(void)
 {
   return s_state;
@@ -85,4 +182,14 @@ ImuState_t Hwt101_GetState(void)
 uint32_t Hwt101_GetOverflowCount(void)
 {
   return s_overflow_count;
+}
+
+uint32_t Hwt101_GetValidFrameCount(void)
+{
+  return s_valid_frame_count;
+}
+
+uint32_t Hwt101_GetChecksumErrorCount(void)
+{
+  return s_checksum_error_count;
 }

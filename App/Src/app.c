@@ -38,6 +38,7 @@ void App_Process(void)
   const uint32_t now_ms = HAL_GetTick();
   Sensor_Process(now_ms);
   VisionUart_Process(now_ms);
+  Hwt101_Process(now_ms);
   Motor_Process(now_ms);
 
   if (s_app_fault || Motor_HasFault())

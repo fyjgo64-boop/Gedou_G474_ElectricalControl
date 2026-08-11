@@ -646,13 +646,41 @@
         <Group>
           <GroupName>Application/User/App</GroupName>
           <Files>
-            <File><FileName>app.c</FileName><FileType>1</FileType><FilePath>../App/Src/app.c</FilePath></File>
-            <File><FileName>motor_driver.c</FileName><FileType>1</FileType><FilePath>../App/Src/motor_driver.c</FilePath></File>
-            <File><FileName>sensor_driver.c</FileName><FileType>1</FileType><FilePath>../App/Src/sensor_driver.c</FilePath></File>
-            <File><FileName>sensor_map.c</FileName><FileType>1</FileType><FilePath>../App/Src/sensor_map.c</FilePath></File>
-            <File><FileName>vision_uart.c</FileName><FileType>1</FileType><FilePath>../App/Src/vision_uart.c</FilePath></File>
-            <File><FileName>vision_protocol.c</FileName><FileType>1</FileType><FilePath>../App/Src/vision_protocol.c</FilePath></File>
-            <File><FileName>hwt101.c</FileName><FileType>1</FileType><FilePath>../App/Src/hwt101.c</FilePath></File>
+            <File>
+              <FileName>app.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/app.c</FilePath>
+            </File>
+            <File>
+              <FileName>motor_driver.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/motor_driver.c</FilePath>
+            </File>
+            <File>
+              <FileName>sensor_driver.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/sensor_driver.c</FilePath>
+            </File>
+            <File>
+              <FileName>sensor_map.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/sensor_map.c</FilePath>
+            </File>
+            <File>
+              <FileName>vision_uart.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/vision_uart.c</FilePath>
+            </File>
+            <File>
+              <FileName>vision_protocol.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/vision_protocol.c</FilePath>
+            </File>
+            <File>
+              <FileName>hwt101.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/hwt101.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
