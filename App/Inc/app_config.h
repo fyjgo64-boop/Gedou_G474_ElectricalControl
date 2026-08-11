@@ -24,7 +24,7 @@
 #define VISION_RX_DMA_SIZE                    64U
 #define VISION_RX_RING_SIZE                  128U
 
-#define HWT101_UART_BAUD                    9600U
+#define HWT101_UART_BAUD                  115200U
 #define HWT101_RX_DMA_SIZE                    64U
 #define HWT101_RX_RING_SIZE                  128U
 #define HWT101_FRAME_SIZE                      11U

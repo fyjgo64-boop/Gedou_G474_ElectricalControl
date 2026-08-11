@@ -5,7 +5,7 @@
 - 在当前目录创建 STM32G474CEU6 / UFQFPN48 HAL 工程，不复用任何 F407 HAL、CMSIS、startup 或 system 文件。
 - 使用 STM32CubeMX 6.18.1 和 STM32CubeG4 V1.6.3 生成 MDK-ARM 工程。
 - 按 CubeMX “每个外设生成独立 `.c/.h`”模式生成 `gpio`、`dma`、`tim`、`usart` 文件。
-- 使用板级 `.ioc` 中的 HSE=24 MHz，经 PLL M=6、N=85、R=2 配置芯片最高 170 MHz 系统时钟。
+- 通过 CMSIS-DAP 实测确认板载 HSE=8 MHz，经 PLL M=2、N=85、R=2 配置芯片最高 170 MHz 系统时钟。
 - 配置 TIM2 CH1~CH4 产生 50 Hz 电调/舵机脉冲，并加入上电中位、2 s 安全保持、命令超时回中位和运行时时钟校验。
 - 配置 8 路低有效数字输入，并加入 1 ms 扫描、5 ms 软件去抖和集中 IN1~IN8 映射。
 - 配置 USART3 视觉通信和 UART4 HWT101 通信的 DMA + Receive-to-IDLE 非阻塞接收框架。
@@ -26,34 +26,33 @@
 
 - MCU：STM32G474CEU6，UFQFPN48。
 - 调试：PA13=SWDIO，PA14=SWCLK。
-- 系统时钟：HSE=24 MHz，PLL M=6、N=85、R=2，SYSCLK/HCLK/PCLK1/PCLK2=170 MHz，Flash Latency=4，Voltage Scale 1 Boost。
+- 系统时钟：HSE=8 MHz，PLL M=2、N=85、R=2，SYSCLK/HCLK/PCLK1/PCLK2=170 MHz，Flash Latency=4，Voltage Scale 1 Boost。
 - HSE：PF0/PF1 配置为外部晶振，`PLLSource=HSE`；若晶振不起振，初始化进入 `Error_Handler()`，不会启动电机 PWM。
 - TIM2 输入时钟：170 MHz；PSC=169，计数频率=1 MHz；ARR=19999；CH1~CH4 初始 CCR=1500。
 - USART3：PB10 TX、PB11 RX、115200 8N1；RX=DMA1 Channel 1。
-- UART4：PC10 TX、PC11 RX、9600 8N1；RX=DMA1 Channel 2，Receive-to-IDLE。
+- UART4：PC10 TX、PC11 RX、115200 8N1；RX=DMA1 Channel 2，Receive-to-IDLE；实机已确认 HWT101 使用 115200。
 - GPIO：IN1~IN8 与 KEY1/KEY2 均为输入上拉；未使用且可配置的 GPIO 设为 Analog/No Pull。
 
 ## 编译结果
 
 - 工具链：GNU Arm Embedded 7.2.1（PlatformIO 隔离验证环境）。
 - 结果：0 error，链接成功并生成 ELF/BIN。
-- Flash：PlatformIO 分区统计 15600 bytes（3.0%）。
+- Flash：PlatformIO 分区统计 15596 bytes（3.0%）。
 - RAM：1120 / 131072 bytes（0.9%）。
-- Keil：0 Error、0 Warning，生成 AXF/HEX；Code=14304、RO-data=668、RW-data=92、ZI-data=3652。
+- Keil：0 Error、0 Warning，生成 AXF/HEX；Code=14300、RO-data=668、RW-data=92、ZI-data=3652。
 - 说明：GCC 验证环境的 PlatformIO HAL 包为 V1.6.1；实际 MDK 工程内随附并使用 CubeMX 生成的 V1.6.3 HAL。当前所用 API 在两版本间兼容。
 
 ## 已验证事实
 
-- CubeMX 生成的 `SystemClock_Config()` 明确使用 24 MHz HSE PLL，并设置 170 MHz 和 `FLASH_LATENCY_4`。
+- CMSIS-DAP 实测发现原 24 MHz 假设会使 SysTick 慢 3 倍；修正为 8 MHz HSE 后，`SystemClock_Config()` 使用 PLL M=2、N=85、R=2，真实运行在 170 MHz。
 - `Motor_InitSafe()` 在 PWM 启动前先写四路 1500 us，并检查 TIM2 实际时钟、1 MHz tick 和 20 ms 周期。
 - PA0~PA3 的 TIM2 复用、PB10/PB11 的 USART3 复用、PC10/PC11 的 UART4 复用均由 CubeMX 生成。
 - SWD 引脚未被复用。
-- 代码和链接已验证；尚未连接实物下载、示波器或传感器测试。
+- 已通过 Horco CMSIS-DAP v2 实机下载并校验；最终固定 115200 的 5 秒测试中 SysTick 为 5114 ms，HWT101 收到 512 个有效帧、0 溢出、0 个校验错误，Yaw 与角速度状态有效。
 
 ## 仍待用户确认
 
-- 核心板实物晶振丝印是否与 `.ioc` 的 24 MHz 板级参数一致；下载前请目视核对一次。
-- HWT101 是否仍保持出厂默认 9600 波特率，以及输出内容中是否启用了 0x52/0x53 帧；若曾用上位机改过配置，需要恢复默认或同步修改 UART4。
+- HWT101 输出帧类型/输出频率仍可按最终控制需求在维特上位机中确认；当前已收到协议有效帧并解析到 Yaw。
 - IN1~IN8 到 FRONT_LEFT、FRONT_RIGHT、SIDE_LEFT、SIDE_RIGHT、REAR_A、REAR_B、EDGE_LEFT、EDGE_RIGHT 的机械位置映射。
 - KEY1 / KEY2 中哪个是正式启动键；当前 App 未擅自绑定启动动作。
 - STAB-LS61BGS 黑线 NO 输出对 3.3 V GPIO 的电气安全和实际低有效逻辑。
