@@ -240,6 +240,11 @@
           <WinNumber>1</WinNumber>
           <ItemText>g_motor_bench_state.rejected_count</ItemText>
         </Ww>
+        <Ww>
+          <count>17</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>g_motor_bench_loop_enabled</ItemText>
+        </Ww>
       </WatchWindow1>
       <Tracepoint>
         <THDelay>0</THDelay>

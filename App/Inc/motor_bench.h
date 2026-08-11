@@ -19,6 +19,8 @@ typedef struct
 
 /* Write 1..4 to request one short M1..M4 positive-pulse test; firmware clears it. */
 extern volatile uint8_t g_motor_bench_request;
+/* Set true to cycle M1..M4; set false to stop scheduling new test pulses. */
+extern volatile bool g_motor_bench_loop_enabled;
 extern MotorBenchState_t g_motor_bench_state;
 
 void MotorBench_Init(void);

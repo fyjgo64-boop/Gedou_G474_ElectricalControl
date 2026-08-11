@@ -5,7 +5,11 @@
 #include "motor_driver.h"
 
 volatile uint8_t g_motor_bench_request;
+volatile bool g_motor_bench_loop_enabled;
 MotorBenchState_t g_motor_bench_state;
+static bool s_loop_was_enabled;
+static uint8_t s_loop_next_motor;
+static uint32_t s_loop_next_tick_ms;
 
 static void MotorBench_Stop(bool completed)
 {
@@ -22,10 +26,14 @@ static void MotorBench_Stop(bool completed)
 void MotorBench_Init(void)
 {
   g_motor_bench_request = 0U;
+  g_motor_bench_loop_enabled = false;
   memset(&g_motor_bench_state, 0, sizeof(g_motor_bench_state));
   g_motor_bench_state.active_motor = MOTOR_BENCH_NO_MOTOR;
   g_motor_bench_state.last_completed_motor = MOTOR_BENCH_NO_MOTOR;
   g_motor_bench_state.pulse_us = MOTOR_PWM_NEUTRAL_US;
+  s_loop_was_enabled = false;
+  s_loop_next_motor = 0U;
+  s_loop_next_tick_ms = 0U;
 }
 
 void MotorBench_Process(uint32_t now_ms)
@@ -48,6 +56,27 @@ void MotorBench_Process(uint32_t now_ms)
       MotorBench_Stop(false);
     }
     return;
+  }
+
+  if (!g_motor_bench_loop_enabled)
+  {
+    s_loop_was_enabled = false;
+  }
+  else
+  {
+    if (!s_loop_was_enabled)
+    {
+      s_loop_was_enabled = true;
+      s_loop_next_motor = 0U;
+      s_loop_next_tick_ms = now_ms;
+    }
+
+    if ((int32_t)(now_ms - s_loop_next_tick_ms) >= 0)
+    {
+      g_motor_bench_request = (uint8_t)(s_loop_next_motor + 1U);
+      s_loop_next_motor = (uint8_t)((s_loop_next_motor + 1U) % MOTOR_COUNT);
+      s_loop_next_tick_ms = now_ms + MOTOR_BENCH_LOOP_INTERVAL_MS;
+    }
   }
 
   request = g_motor_bench_request;

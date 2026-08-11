@@ -35,6 +35,8 @@
 
 `motor_bench` 提供安全的电机顺序确认入口。在 Keil Watch 中向 `g_motor_bench_request` 写入 `1~4`，分别请求软件 M1~M4 单路输出；每次仅输出 `1600 us`、持续 600 ms，随后固件自动将四路恢复为 `1500 us`。请求 0 表示不动作。
 
+将 `g_motor_bench_loop_enabled` 置 1 后，固件按 M1→M2→M3→M4 循环，每隔 3 s 启动下一路；每路动作 600 ms，其余时间保持中位。置 0 后不再调度新动作。
+
 ## 目录
 
 ```text
