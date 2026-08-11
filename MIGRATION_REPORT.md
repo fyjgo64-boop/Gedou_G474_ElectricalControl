@@ -31,7 +31,7 @@
 - TIM2 输入时钟：170 MHz；PSC=169，计数频率=1 MHz；ARR=19999；CH1~CH4 初始 CCR=1500。
 - USART3：PB10 TX、PB11 RX、115200 8N1；RX=DMA1 Channel 1。
 - UART4：PC10 TX、PC11 RX、115200 8N1；RX=DMA1 Channel 2，Receive-to-IDLE；实机已确认 HWT101 使用 115200。
-- GPIO：IN1~IN8 与 KEY1/KEY2 均为输入上拉；未使用且可配置的 GPIO 设为 Analog/No Pull。
+- GPIO：IN1~IN8 与 KEY1/KEY2 均为输入上拉；实机结合原理截图确认 IN4 为 PB1（非 PB2），未使用且可配置的 GPIO 设为 Analog/No Pull。
 
 ## 编译结果
 
@@ -48,6 +48,7 @@
 - `Motor_InitSafe()` 在 PWM 启动前先写四路 1500 us，并检查 TIM2 实际时钟、1 MHz tick 和 20 ms 周期。
 - PA0~PA3 的 TIM2 复用、PB10/PB11 的 USART3 复用、PC10/PC11 的 UART4 复用均由 CubeMX 生成。
 - SWD 引脚未被复用。
+- 光电管无遮挡时 raw/stable mask 均为 `0x00`；修正 IN4 到 PB1 后，右前遮挡实测 raw/stable 均为 `0x08`，GPIOB IDR 同时显示 PB1=0、PB2=1，确认右前对应 IN4/bit3。
 - 已通过 Horco CMSIS-DAP v2 实机下载并校验；最终固定 115200 的 5 秒测试中 SysTick 为 5114 ms，HWT101 收到 512 个有效帧、0 溢出、0 个校验错误，Yaw 与角速度状态有效。
 - CMSIS-DAP 在线方向测试：向右转时 Yaw 从 179.54° 降至 145.84°（约 -33.70°）；向左转时从 145.84° 增加并跨过 +180°，最终为 -131.37°（展开后约 +82.79°）。因此当前安装方向为右转负、左转正，闭环角差必须按 ±180° 最短路径处理。
 - 方向测试期间累计 24994 个有效帧，平均 100.02 Hz，溢出和校验错误均为 0。

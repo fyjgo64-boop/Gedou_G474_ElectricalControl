@@ -75,7 +75,7 @@ void Error_Handler(void);
 #define IN2_GPIO_Port GPIOA
 #define IN3_Pin GPIO_PIN_0
 #define IN3_GPIO_Port GPIOB
-#define IN4_Pin GPIO_PIN_2
+#define IN4_Pin GPIO_PIN_1
 #define IN4_GPIO_Port GPIOB
 #define VISION_TX_Pin GPIO_PIN_10
 #define VISION_TX_GPIO_Port GPIOB

@@ -9,7 +9,8 @@ static uint8_t s_ring[HWT101_RX_RING_SIZE];
 static volatile uint16_t s_head;
 static volatile uint16_t s_tail;
 static volatile uint32_t s_overflow_count;
-static ImuState_t s_state;
+/* Unique name keeps the live Keil Watch expression unambiguous. */
+static ImuState_t s_hwt101_state;
 static uint8_t s_frame[HWT101_FRAME_SIZE];
 static uint8_t s_frame_index;
 static uint32_t s_last_rate_tick_ms;
@@ -43,14 +44,14 @@ static void Hwt101_DecodeFrame(uint32_t now_ms)
 
   if (s_frame[1] == HWT101_ANGULAR_VELOCITY_FRAME)
   {
-    s_state.yaw_rate_dps = ((float)calibrated_z * 2000.0F) / 32768.0F;
+    s_hwt101_state.yaw_rate_dps = ((float)calibrated_z * 2000.0F) / 32768.0F;
     s_last_rate_tick_ms = now_ms;
   }
   else if (s_frame[1] == HWT101_ANGLE_FRAME)
   {
-    s_state.yaw_deg = ((float)calibrated_z * 180.0F) / 32768.0F;
-    s_state.last_update_tick_ms = now_ms;
-    s_state.valid = true;
+    s_hwt101_state.yaw_deg = ((float)calibrated_z * 180.0F) / 32768.0F;
+    s_hwt101_state.last_update_tick_ms = now_ms;
+    s_hwt101_state.valid = true;
   }
 }
 
@@ -119,7 +120,7 @@ bool Hwt101_Init(void)
   s_last_rate_tick_ms = 0U;
   s_valid_frame_count = 0U;
   s_checksum_error_count = 0U;
-  memset(&s_state, 0, sizeof(s_state));
+  memset(&s_hwt101_state, 0, sizeof(s_hwt101_state));
   if (huart4.Init.BaudRate != HWT101_UART_BAUD)
   {
     return false;
@@ -136,14 +137,15 @@ void Hwt101_Process(uint32_t now_ms)
     Hwt101_ParseByte(byte, now_ms);
   }
 
-  if (s_state.valid && ((uint32_t)(now_ms - s_state.last_update_tick_ms) > HWT101_DATA_TIMEOUT_MS))
+  if (s_hwt101_state.valid &&
+      ((uint32_t)(now_ms - s_hwt101_state.last_update_tick_ms) > HWT101_DATA_TIMEOUT_MS))
   {
-    s_state.valid = false;
+    s_hwt101_state.valid = false;
   }
   if ((s_last_rate_tick_ms != 0U) &&
       ((uint32_t)(now_ms - s_last_rate_tick_ms) > HWT101_DATA_TIMEOUT_MS))
   {
-    s_state.yaw_rate_dps = 0.0F;
+    s_hwt101_state.yaw_rate_dps = 0.0F;
   }
 }
 
@@ -176,7 +178,7 @@ void Hwt101_OnError(void)
 
 ImuState_t Hwt101_GetState(void)
 {
-  return s_state;
+  return s_hwt101_state;
 }
 
 uint32_t Hwt101_GetOverflowCount(void)
