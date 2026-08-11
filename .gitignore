@@ -7,6 +7,7 @@ MDK-ARM/RTE/
 MDK-ARM/*.dep
 MDK-ARM/*.lst
 MDK-ARM/*.uvguix.*
+MDK-ARM/EventRecorderStub.scvd
 *.bak
 *.tmp
 MXTmpFiles/
