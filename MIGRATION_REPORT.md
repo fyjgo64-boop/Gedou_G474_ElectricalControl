@@ -10,6 +10,7 @@
 - 配置 8 路低有效数字输入，并加入 1 ms 扫描、5 ms 软件去抖和集中 IN1~IN8 映射。
 - 根据逐路遮挡测试固化 8 路物理方位，并新增 `sensor_layout.c/.h` 输出前/左/右/后组合掩码、检测数量和单路物理位置。
 - 新增 `debug_demo.c/.h` 统一 Keil Watch 入口，只保留 8 路光电管、HWT101 全姿态和一次性整车前进例程；删除逐轮与自动循环电机测试。
+- PB6 KEY 确认为对地瞬时开关，沿用 CubeMX 输入上拉配置；增加 20 ms 去抖和“稳定按下后稳定松开”单次启动逻辑，上电安全等待期间的启动请求不会丢失。
 - 电机顺序实测为 M1=右前、M2=右后、M3=左前、M4=左后；右后不再单独反相。按左右镜像安装将整车前进矩阵修正为 `+,+,-,-`。
 - 配置 USART3 视觉通信和 UART4 HWT101 通信的 DMA + Receive-to-IDLE 非阻塞接收框架。
 - 实现兼容旧 7 字节 `0xBB/0x01`、`0xBB/0x02` 视觉协议的长度、帧头和方向范围检查。
@@ -40,9 +41,9 @@
 
 - 工具链：GNU Arm Embedded 7.2.1（PlatformIO 隔离验证环境）。
 - 结果：0 error，链接成功并生成 ELF/BIN。
-- Flash：PlatformIO 分区统计 16484 bytes（3.1%）。
-- RAM：1228 / 131072 bytes（0.9%）。
-- Keil：0 Error、0 Warning，生成 AXF/HEX；Code=15140、RO-data=668、RW-data=92、ZI-data=3764。
+- Flash：PlatformIO 分区统计 16636 bytes（3.2%）。
+- RAM：1244 / 131072 bytes（0.9%）。
+- Keil：0 Error、0 Warning，生成 AXF/HEX；Code=15276、RO-data=668、RW-data=96、ZI-data=3776。
 - 说明：GCC 验证环境的 PlatformIO HAL 包为 V1.6.1；实际 MDK 工程内随附并使用 CubeMX 生成的 V1.6.3 HAL。当前所用 API 在两版本间兼容。
 
 ## 已验证事实
@@ -67,7 +68,7 @@
 ## 仍待用户确认
 
 - HWT101 输出帧类型/输出频率仍可按最终控制需求在维特上位机中确认；当前已收到协议有效帧并解析到 Yaw。
-- KEY1 / KEY2 中哪个是正式启动键；当前 App 未擅自绑定启动动作。
+- KEY2/PB7 的用途仍待确认；KEY1/PB6 已作为前进例程启动键。
 - STAB-LS61BGS 黑线 NO 输出对 3.3 V GPIO 的电气安全和实际低有效逻辑。
 - 继续实车确认 BACK/LEFT/RIGHT 三个运动方向；GO 前进例程的软件输出与自动停止已经验证。
 

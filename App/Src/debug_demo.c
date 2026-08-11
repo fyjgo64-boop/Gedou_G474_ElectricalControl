@@ -2,11 +2,14 @@
 
 #include <string.h>
 #include "app_config.h"
+#include "main.h"
 #include "motor_driver.h"
 #include "sensor_driver.h"
 
-volatile uint8_t g_forward_demo_request;
 DebugDemoState_t g_debug_demo_state;
+static bool s_key_candidate_pressed;
+static bool s_key_press_seen;
+static uint32_t s_key_candidate_since_ms;
 
 static void DebugDemo_UpdateInputs(void)
 {
@@ -27,16 +30,60 @@ static void DebugDemo_UpdateInputs(void)
   g_debug_demo_state.imu_overflow_count = Hwt101_GetOverflowCount();
 }
 
-void DebugDemo_Init(void)
+static bool DebugDemo_ReadKeyPressed(void)
 {
-  g_forward_demo_request = 0U;
+  return HAL_GPIO_ReadPin(KEY1_GPIO_Port, KEY1_Pin) == GPIO_PIN_RESET;
+}
+
+static void DebugDemo_UpdateKey(uint32_t now_ms)
+{
+  const bool raw_pressed = DebugDemo_ReadKeyPressed();
+
+  g_debug_demo_state.key_raw_pressed = raw_pressed;
+  if (raw_pressed != s_key_candidate_pressed)
+  {
+    s_key_candidate_pressed = raw_pressed;
+    s_key_candidate_since_ms = now_ms;
+    return;
+  }
+
+  if ((g_debug_demo_state.key_stable_pressed == s_key_candidate_pressed) ||
+      ((uint32_t)(now_ms - s_key_candidate_since_ms) < DEBUG_KEY_DEBOUNCE_MS))
+  {
+    return;
+  }
+
+  g_debug_demo_state.key_stable_pressed = s_key_candidate_pressed;
+  if (s_key_candidate_pressed)
+  {
+    s_key_press_seen = true;
+    ++g_debug_demo_state.key_press_count;
+  }
+  else if (s_key_press_seen)
+  {
+    s_key_press_seen = false;
+    g_debug_demo_state.key_start_pending = true;
+    ++g_debug_demo_state.key_start_count;
+  }
+}
+
+void DebugDemo_Init(uint32_t now_ms)
+{
+  const bool initial_pressed = DebugDemo_ReadKeyPressed();
+
   memset(&g_debug_demo_state, 0, sizeof(g_debug_demo_state));
+  g_debug_demo_state.key_raw_pressed = initial_pressed;
+  g_debug_demo_state.key_stable_pressed = initial_pressed;
+  s_key_candidate_pressed = initial_pressed;
+  s_key_press_seen = initial_pressed;
+  s_key_candidate_since_ms = now_ms;
   DebugDemo_UpdateInputs();
 }
 
 void DebugDemo_Process(uint32_t now_ms)
 {
   DebugDemo_UpdateInputs();
+  DebugDemo_UpdateKey(now_ms);
 
   if (g_debug_demo_state.forward_active)
   {
@@ -57,19 +104,17 @@ void DebugDemo_Process(uint32_t now_ms)
     return;
   }
 
-  if (g_forward_demo_request == 0U)
+  if (!g_debug_demo_state.key_start_pending)
   {
     return;
   }
-  g_forward_demo_request = 0U;
 
   if (!Motor_IsReady())
   {
-    Chassis_Stop();
-    ++g_debug_demo_state.forward_rejected_count;
     return;
   }
 
+  g_debug_demo_state.key_start_pending = false;
   g_debug_demo_state.forward_start_tick_ms = now_ms;
   g_debug_demo_state.forward_active = true;
   ++g_debug_demo_state.forward_run_count;

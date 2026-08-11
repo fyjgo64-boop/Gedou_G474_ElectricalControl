@@ -12,6 +12,7 @@
 #define MOTOR_COMMAND_TIMEOUT_MS            250U
 #define DEBUG_FORWARD_SPEED                   10U
 #define DEBUG_FORWARD_RUN_MS                2000U
+#define DEBUG_KEY_DEBOUNCE_MS                 20U
 
 #define LEGACY_NORMAL_SPEED                  20U
 #define LEGACY_IMPACT_SPEED                  30U

@@ -17,7 +17,7 @@ void App_Init(void)
 
   Sensor_Init(now_ms);
   SensorLayout_Update(Sensor_GetSnapshot().stable_detected_mask);
-  DebugDemo_Init();
+  DebugDemo_Init(now_ms);
   if (!Motor_InitSafe(now_ms))
   {
     s_app_fault = true;
