@@ -8,6 +8,7 @@
 - 通过 CMSIS-DAP 实测确认板载 HSE=8 MHz，经 PLL M=2、N=85、R=2 配置芯片最高 170 MHz 系统时钟。
 - 配置 TIM2 CH1~CH4 产生 50 Hz 电调/舵机脉冲，并加入上电中位、2 s 安全保持、命令超时回中位和运行时时钟校验。
 - 配置 8 路低有效数字输入，并加入 1 ms 扫描、5 ms 软件去抖和集中 IN1~IN8 映射。
+- 根据逐路遮挡测试固化 8 路物理方位，并新增 `sensor_layout.c/.h` 输出前/左/右/后组合掩码、检测数量和单路物理位置。
 - 配置 USART3 视觉通信和 UART4 HWT101 通信的 DMA + Receive-to-IDLE 非阻塞接收框架。
 - 实现兼容旧 7 字节 `0xBB/0x01`、`0xBB/0x02` 视觉协议的长度、帧头和方向范围检查。
 - 按 HWT101 官方 TTL 协议实现 11 字节帧同步、校验和、异常重同步、Yaw/校准 Z 轴角速度换算、500 ms 数据超时及诊断计数。
@@ -37,9 +38,9 @@
 
 - 工具链：GNU Arm Embedded 7.2.1（PlatformIO 隔离验证环境）。
 - 结果：0 error，链接成功并生成 ELF/BIN。
-- Flash：PlatformIO 分区统计 15596 bytes（3.0%）。
-- RAM：1120 / 131072 bytes（0.9%）。
-- Keil：0 Error、0 Warning，生成 AXF/HEX；Code=14300、RO-data=668、RW-data=92、ZI-data=3652。
+- Flash：PlatformIO 分区统计 15756 bytes（3.0%）。
+- RAM：1132 / 131072 bytes（0.9%）。
+- Keil：0 Error、0 Warning，生成 AXF/HEX；Code=14460、RO-data=668、RW-data=92、ZI-data=3668。
 - 说明：GCC 验证环境的 PlatformIO HAL 包为 V1.6.1；实际 MDK 工程内随附并使用 CubeMX 生成的 V1.6.3 HAL。当前所用 API 在两版本间兼容。
 
 ## 已验证事实
@@ -49,6 +50,8 @@
 - PA0~PA3 的 TIM2 复用、PB10/PB11 的 USART3 复用、PC10/PC11 的 UART4 复用均由 CubeMX 生成。
 - SWD 引脚未被复用。
 - 光电管无遮挡时 raw/stable mask 均为 `0x00`；修正 IN4 到 PB1 后，右前遮挡实测 raw/stable 均为 `0x08`，GPIOB IDR 同时显示 PB1=0、PB2=1，确认右前对应 IN4/bit3。
+- 单路遮挡物理映射已全部确认：IN1/`0x01`=后右、IN2/`0x02`=右侧、IN3/`0x04`=前右直、IN4/`0x08`=前右45°、IN5/`0x10`=前左45°、IN6/`0x20`=前左直、IN7/`0x40`=后左、IN8/`0x80`=左侧。
+- 下载新空间解析固件后，实机当前 `stable_mask=0x40` 被正确解析为 `rear_mask=0x40`、`left_mask=0x40`、检测数量 1、单路位置 `REAR_LEFT`。
 - 已通过 Horco CMSIS-DAP v2 实机下载并校验；最终固定 115200 的 5 秒测试中 SysTick 为 5114 ms，HWT101 收到 512 个有效帧、0 溢出、0 个校验错误，Yaw 与角速度状态有效。
 - CMSIS-DAP 在线方向测试：向右转时 Yaw 从 179.54° 降至 145.84°（约 -33.70°）；向左转时从 145.84° 增加并跨过 +180°，最终为 -131.37°（展开后约 +82.79°）。因此当前安装方向为右转负、左转正，闭环角差必须按 ±180° 最短路径处理。
 - 方向测试期间累计 24994 个有效帧，平均 100.02 Hz，溢出和校验错误均为 0。
@@ -56,7 +59,6 @@
 ## 仍待用户确认
 
 - HWT101 输出帧类型/输出频率仍可按最终控制需求在维特上位机中确认；当前已收到协议有效帧并解析到 Yaw。
-- IN1~IN8 到 FRONT_LEFT、FRONT_RIGHT、SIDE_LEFT、SIDE_RIGHT、REAR_A、REAR_B、EDGE_LEFT、EDGE_RIGHT 的机械位置映射。
 - KEY1 / KEY2 中哪个是正式启动键；当前 App 未擅自绑定启动动作。
 - STAB-LS61BGS 黑线 NO 输出对 3.3 V GPIO 的电气安全和实际低有效逻辑。
 - 四个电机的实车极性与旧方向矩阵是否一致。
@@ -66,7 +68,7 @@
 1. 不接电机动力，仅给 MCU 上电，确认 SWD 可连接且 SYSCLK 为 170 MHz。
 2. 接示波器检查 PA0~PA3：频率约 50 Hz，脉宽均约 1500 us；上电至少 2 s 保持中位。
 3. 使用受限电源逐路测试 1000 / 1500 / 2000 us，确认电调方向和安全停机行为。
-4. 逐路短接/释放 IN1~IN8，观察 `Sensor_GetSnapshot()` 的 raw/stable mask，确认低有效和去抖。
+4. 进行双路/多路组合遮挡，观察 `g_sensor_layout_state` 的 front/left/right/rear mask 与 `detection_count`，据此确认组合目标判定策略。
 5. 向 USART3 发送 7 字节测试帧，观察 `VisionProtocol_GetState()` 和计数器。
 6. HWT101 TX 接 PC11/UART4_RX、RX 接 PC10/UART4_TX、GND 共地；观察 `Hwt101_GetState()`、有效帧数和校验错误数，旋转传感器核对 Yaw 正负方向。
 

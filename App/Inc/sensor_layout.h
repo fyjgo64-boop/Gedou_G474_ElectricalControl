@@ -1,0 +1,41 @@
+#ifndef SENSOR_LAYOUT_H
+#define SENSOR_LAYOUT_H
+
+#include <stdint.h>
+#include "sensor_map.h"
+
+#define SENSOR_MASK_FRONT_STRAIGHT \
+  ((uint8_t)(SENSOR_MASK_FRONT_LEFT_STRAIGHT | SENSOR_MASK_FRONT_RIGHT_STRAIGHT))
+#define SENSOR_MASK_FRONT_45 \
+  ((uint8_t)(SENSOR_MASK_FRONT_LEFT_45 | SENSOR_MASK_FRONT_RIGHT_45))
+#define SENSOR_MASK_FRONT \
+  ((uint8_t)(SENSOR_MASK_FRONT_STRAIGHT | SENSOR_MASK_FRONT_45))
+#define SENSOR_MASK_REAR \
+  ((uint8_t)(SENSOR_MASK_REAR_LEFT | SENSOR_MASK_REAR_RIGHT))
+#define SENSOR_MASK_LEFT_HEMISPHERE \
+  ((uint8_t)(SENSOR_MASK_LEFT_SIDE | SENSOR_MASK_REAR_LEFT | \
+             SENSOR_MASK_FRONT_LEFT_45 | SENSOR_MASK_FRONT_LEFT_STRAIGHT))
+#define SENSOR_MASK_RIGHT_HEMISPHERE \
+  ((uint8_t)(SENSOR_MASK_RIGHT_SIDE | SENSOR_MASK_REAR_RIGHT | \
+             SENSOR_MASK_FRONT_RIGHT_45 | SENSOR_MASK_FRONT_RIGHT_STRAIGHT))
+
+typedef struct
+{
+  uint8_t stable_mask;
+  uint8_t front_mask;
+  uint8_t front_straight_mask;
+  uint8_t front_45_mask;
+  uint8_t rear_mask;
+  uint8_t left_mask;
+  uint8_t right_mask;
+  uint8_t detection_count;
+  SensorPosition_t single_position;
+} SensorLayoutState_t;
+
+/* Global on purpose: Keil Watch can inspect it from every source context. */
+extern SensorLayoutState_t g_sensor_layout_state;
+
+void SensorLayout_Update(uint8_t stable_mask);
+SensorLayoutState_t SensorLayout_GetState(void);
+
+#endif /* SENSOR_LAYOUT_H */

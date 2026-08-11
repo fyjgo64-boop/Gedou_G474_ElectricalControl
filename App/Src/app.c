@@ -3,6 +3,7 @@
 #include "hwt101.h"
 #include "motor_driver.h"
 #include "sensor_driver.h"
+#include "sensor_layout.h"
 #include "usart.h"
 #include "vision_uart.h"
 
@@ -14,6 +15,7 @@ void App_Init(void)
   s_app_fault = false;
 
   Sensor_Init(now_ms);
+  SensorLayout_Update(Sensor_GetSnapshot().stable_detected_mask);
   if (!Motor_InitSafe(now_ms))
   {
     s_app_fault = true;
@@ -37,6 +39,7 @@ void App_Process(void)
 {
   const uint32_t now_ms = HAL_GetTick();
   Sensor_Process(now_ms);
+  SensorLayout_Update(Sensor_GetSnapshot().stable_detected_mask);
   VisionUart_Process(now_ms);
   Hwt101_Process(now_ms);
   Motor_Process(now_ms);
