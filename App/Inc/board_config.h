@@ -10,4 +10,10 @@
 #define BOARD_MOTOR3_CHANNEL TIM_CHANNEL_3
 #define BOARD_MOTOR4_CHANNEL TIM_CHANNEL_4
 
+/* Bench-verified order: M1=right-front, M2=right-rear, M3=left-front, M4=left-rear. */
+#define BOARD_MOTOR1_FORWARD_SIGN  1
+#define BOARD_MOTOR2_FORWARD_SIGN -1
+#define BOARD_MOTOR3_FORWARD_SIGN  1
+#define BOARD_MOTOR4_FORWARD_SIGN  1
+
 #endif /* BOARD_CONFIG_H */

@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 #define MOTOR_BENCH_NO_MOTOR 0xFFU
+#define MOTOR_BENCH_ALL_MOTORS 0xFEU
+#define MOTOR_BENCH_ALL_FORWARD_REQUEST 5U
 
 typedef struct
 {
@@ -17,9 +19,9 @@ typedef struct
   uint32_t rejected_count;
 } MotorBenchState_t;
 
-/* Write 1..4 to request one short M1..M4 positive-pulse test; firmware clears it. */
+/* Write 1..4 for one physical-forward wheel test, or 5 for all four forward. */
 extern volatile uint8_t g_motor_bench_request;
-/* Set true to cycle M1..M4; set false to stop scheduling new test pulses. */
+/* Set true for 2 s all-forward runs starting every 5 s. */
 extern volatile bool g_motor_bench_loop_enabled;
 extern MotorBenchState_t g_motor_bench_state;
 

@@ -2,14 +2,51 @@
 
 #include <string.h>
 #include "app_config.h"
+#include "board_config.h"
 #include "motor_driver.h"
 
 volatile uint8_t g_motor_bench_request;
 volatile bool g_motor_bench_loop_enabled;
 MotorBenchState_t g_motor_bench_state;
 static bool s_loop_was_enabled;
-static uint8_t s_loop_next_motor;
 static uint32_t s_loop_next_tick_ms;
+
+static const int8_t s_forward_sign[MOTOR_COUNT] =
+{
+  BOARD_MOTOR1_FORWARD_SIGN,
+  BOARD_MOTOR2_FORWARD_SIGN,
+  BOARD_MOTOR3_FORWARD_SIGN,
+  BOARD_MOTOR4_FORWARD_SIGN
+};
+
+static uint16_t MotorBench_GetForwardPulse(MotorId_t motor)
+{
+  return (uint16_t)((int32_t)MOTOR_PWM_NEUTRAL_US +
+                    ((int32_t)s_forward_sign[motor] * (int32_t)MOTOR_BENCH_DELTA_US));
+}
+
+static bool MotorBench_ApplyActive(uint32_t now_ms)
+{
+  uint32_t index;
+
+  if (g_motor_bench_state.active_motor == MOTOR_BENCH_ALL_MOTORS)
+  {
+    for (index = 0U; index < MOTOR_COUNT; ++index)
+    {
+      if (!Motor_SetPulseUs((MotorId_t)index,
+                            MotorBench_GetForwardPulse((MotorId_t)index),
+                            now_ms))
+      {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  return Motor_SetPulseUs((MotorId_t)g_motor_bench_state.active_motor,
+                          g_motor_bench_state.pulse_us,
+                          now_ms);
+}
 
 static void MotorBench_Stop(bool completed)
 {
@@ -32,7 +69,6 @@ void MotorBench_Init(void)
   g_motor_bench_state.last_completed_motor = MOTOR_BENCH_NO_MOTOR;
   g_motor_bench_state.pulse_us = MOTOR_PWM_NEUTRAL_US;
   s_loop_was_enabled = false;
-  s_loop_next_motor = 0U;
   s_loop_next_tick_ms = 0U;
 }
 
@@ -42,15 +78,17 @@ void MotorBench_Process(uint32_t now_ms)
 
   if (g_motor_bench_state.active)
   {
-    if ((uint32_t)(now_ms - g_motor_bench_state.start_tick_ms) >= MOTOR_BENCH_DURATION_MS)
+    const uint32_t duration_ms =
+      (g_motor_bench_state.active_motor == MOTOR_BENCH_ALL_MOTORS) ?
+      MOTOR_BENCH_LOOP_RUN_MS : MOTOR_BENCH_SINGLE_DURATION_MS;
+
+    if ((uint32_t)(now_ms - g_motor_bench_state.start_tick_ms) >= duration_ms)
     {
       MotorBench_Stop(true);
       return;
     }
 
-    if (!Motor_SetPulseUs((MotorId_t)g_motor_bench_state.active_motor,
-                          g_motor_bench_state.pulse_us,
-                          now_ms))
+    if (!MotorBench_ApplyActive(now_ms))
     {
       ++g_motor_bench_state.rejected_count;
       MotorBench_Stop(false);
@@ -67,14 +105,12 @@ void MotorBench_Process(uint32_t now_ms)
     if (!s_loop_was_enabled)
     {
       s_loop_was_enabled = true;
-      s_loop_next_motor = 0U;
       s_loop_next_tick_ms = now_ms;
     }
 
     if ((int32_t)(now_ms - s_loop_next_tick_ms) >= 0)
     {
-      g_motor_bench_request = (uint8_t)(s_loop_next_motor + 1U);
-      s_loop_next_motor = (uint8_t)((s_loop_next_motor + 1U) % MOTOR_COUNT);
+      g_motor_bench_request = MOTOR_BENCH_ALL_FORWARD_REQUEST;
       s_loop_next_tick_ms = now_ms + MOTOR_BENCH_LOOP_INTERVAL_MS;
     }
   }
@@ -86,7 +122,7 @@ void MotorBench_Process(uint32_t now_ms)
   }
   g_motor_bench_request = 0U;
 
-  if ((request > MOTOR_COUNT) || !Motor_IsReady())
+  if ((request > MOTOR_BENCH_ALL_FORWARD_REQUEST) || !Motor_IsReady())
   {
     ++g_motor_bench_state.rejected_count;
     Chassis_Stop();
@@ -94,15 +130,22 @@ void MotorBench_Process(uint32_t now_ms)
   }
 
   Chassis_Stop();
-  g_motor_bench_state.active_motor = (uint8_t)(request - 1U);
-  g_motor_bench_state.pulse_us = (uint16_t)(MOTOR_PWM_NEUTRAL_US + MOTOR_BENCH_DELTA_US);
+  if (request == MOTOR_BENCH_ALL_FORWARD_REQUEST)
+  {
+    g_motor_bench_state.active_motor = MOTOR_BENCH_ALL_MOTORS;
+    g_motor_bench_state.pulse_us = MOTOR_PWM_NEUTRAL_US;
+  }
+  else
+  {
+    g_motor_bench_state.active_motor = (uint8_t)(request - 1U);
+    g_motor_bench_state.pulse_us =
+      MotorBench_GetForwardPulse((MotorId_t)g_motor_bench_state.active_motor);
+  }
   g_motor_bench_state.start_tick_ms = now_ms;
   g_motor_bench_state.active = true;
   ++g_motor_bench_state.run_count;
 
-  if (!Motor_SetPulseUs((MotorId_t)g_motor_bench_state.active_motor,
-                        g_motor_bench_state.pulse_us,
-                        now_ms))
+  if (!MotorBench_ApplyActive(now_ms))
   {
     ++g_motor_bench_state.rejected_count;
     MotorBench_Stop(false);
