@@ -37,7 +37,7 @@
 
 - 工具链：GNU Arm Embedded 7.2.1（PlatformIO 隔离验证环境）。
 - 结果：0 error，链接成功并生成 ELF/BIN。
-- Flash：13952 / 524288 bytes（2.7%）。
+- Flash：PlatformIO 分区统计 13952 bytes（2.7%）；`arm-none-eabi-size` 的 text+data 为 14440 bytes。
 - RAM：1092 / 131072 bytes（0.8%）。
 - 说明：GCC 验证环境的 PlatformIO HAL 包为 V1.6.1；实际 MDK 工程内随附并使用 CubeMX 生成的 V1.6.3 HAL。当前所用 API 在两版本间兼容。
 
