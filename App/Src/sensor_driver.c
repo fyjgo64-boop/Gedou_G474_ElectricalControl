@@ -2,7 +2,8 @@
 
 #include "app_config.h"
 
-static SensorSnapshot_t s_snapshot;
+/* External linkage makes the snapshot visible from any Keil debug context. */
+SensorSnapshot_t g_sensor_snapshot;
 static uint8_t s_candidate_mask;
 static uint8_t s_debounce_count[SENSOR_CHANNEL_COUNT];
 
@@ -26,10 +27,10 @@ static uint8_t Sensor_ReadRawMask(void)
 void Sensor_Init(uint32_t now_ms)
 {
   uint32_t index;
-  s_snapshot.raw_detected_mask = Sensor_ReadRawMask();
-  s_snapshot.stable_detected_mask = s_snapshot.raw_detected_mask;
-  s_snapshot.sample_tick_ms = now_ms;
-  s_candidate_mask = s_snapshot.raw_detected_mask;
+  g_sensor_snapshot.raw_detected_mask = Sensor_ReadRawMask();
+  g_sensor_snapshot.stable_detected_mask = g_sensor_snapshot.raw_detected_mask;
+  g_sensor_snapshot.sample_tick_ms = now_ms;
+  s_candidate_mask = g_sensor_snapshot.raw_detected_mask;
   for (index = 0U; index < SENSOR_CHANNEL_COUNT; ++index)
   {
     s_debounce_count[index] = 0U;
@@ -41,13 +42,13 @@ void Sensor_Process(uint32_t now_ms)
   uint32_t index;
   uint8_t raw_mask;
 
-  if ((uint32_t)(now_ms - s_snapshot.sample_tick_ms) < SENSOR_SCAN_PERIOD_MS)
+  if ((uint32_t)(now_ms - g_sensor_snapshot.sample_tick_ms) < SENSOR_SCAN_PERIOD_MS)
   {
     return;
   }
-  s_snapshot.sample_tick_ms = now_ms;
+  g_sensor_snapshot.sample_tick_ms = now_ms;
   raw_mask = Sensor_ReadRawMask();
-  s_snapshot.raw_detected_mask = raw_mask;
+  g_sensor_snapshot.raw_detected_mask = raw_mask;
 
   for (index = 0U; index < SENSOR_CHANNEL_COUNT; ++index)
   {
@@ -67,11 +68,11 @@ void Sensor_Process(uint32_t now_ms)
       {
         if (raw_detected)
         {
-          s_snapshot.stable_detected_mask |= bit;
+          g_sensor_snapshot.stable_detected_mask |= bit;
         }
         else
         {
-          s_snapshot.stable_detected_mask &= (uint8_t)~bit;
+          g_sensor_snapshot.stable_detected_mask &= (uint8_t)~bit;
         }
       }
     }
@@ -80,7 +81,7 @@ void Sensor_Process(uint32_t now_ms)
 
 SensorSnapshot_t Sensor_GetSnapshot(void)
 {
-  return s_snapshot;
+  return g_sensor_snapshot;
 }
 
 bool Sensor_IsDetected(SensorChannel_t channel)
@@ -89,5 +90,5 @@ bool Sensor_IsDetected(SensorChannel_t channel)
   {
     return false;
   }
-  return (s_snapshot.stable_detected_mask & (uint8_t)(1U << (uint32_t)channel)) != 0U;
+  return (g_sensor_snapshot.stable_detected_mask & (uint8_t)(1U << (uint32_t)channel)) != 0U;
 }

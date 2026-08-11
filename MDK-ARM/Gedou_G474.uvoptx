@@ -158,27 +158,27 @@
         <Ww>
           <count>0</count>
           <WinNumber>1</WinNumber>
-          <ItemText>s_snapshot.raw_detected_mask</ItemText>
+          <ItemText>g_sensor_snapshot.raw_detected_mask</ItemText>
         </Ww>
         <Ww>
           <count>1</count>
           <WinNumber>1</WinNumber>
-          <ItemText>s_snapshot.stable_detected_mask</ItemText>
+          <ItemText>g_sensor_snapshot.stable_detected_mask</ItemText>
         </Ww>
         <Ww>
           <count>2</count>
           <WinNumber>1</WinNumber>
-          <ItemText>s_hwt101_state.yaw_deg</ItemText>
+          <ItemText>g_hwt101_state.yaw_deg</ItemText>
         </Ww>
         <Ww>
           <count>3</count>
           <WinNumber>1</WinNumber>
-          <ItemText>s_hwt101_state.yaw_rate_dps</ItemText>
+          <ItemText>g_hwt101_state.yaw_rate_dps</ItemText>
         </Ww>
         <Ww>
           <count>4</count>
           <WinNumber>1</WinNumber>
-          <ItemText>s_valid_frame_count</ItemText>
+          <ItemText>g_hwt101_valid_frame_count</ItemText>
         </Ww>
       </WatchWindow1>
       <Tracepoint>

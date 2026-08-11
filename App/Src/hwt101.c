@@ -9,12 +9,12 @@ static uint8_t s_ring[HWT101_RX_RING_SIZE];
 static volatile uint16_t s_head;
 static volatile uint16_t s_tail;
 static volatile uint32_t s_overflow_count;
-/* Unique name keeps the live Keil Watch expression unambiguous. */
-static ImuState_t s_hwt101_state;
+/* External linkage keeps these live values visible from any Keil debug context. */
+ImuState_t g_hwt101_state;
 static uint8_t s_frame[HWT101_FRAME_SIZE];
 static uint8_t s_frame_index;
 static uint32_t s_last_rate_tick_ms;
-static uint32_t s_valid_frame_count;
+uint32_t g_hwt101_valid_frame_count;
 static uint32_t s_checksum_error_count;
 
 #define HWT101_HEADER_BYTE              0x55U
@@ -44,14 +44,14 @@ static void Hwt101_DecodeFrame(uint32_t now_ms)
 
   if (s_frame[1] == HWT101_ANGULAR_VELOCITY_FRAME)
   {
-    s_hwt101_state.yaw_rate_dps = ((float)calibrated_z * 2000.0F) / 32768.0F;
+    g_hwt101_state.yaw_rate_dps = ((float)calibrated_z * 2000.0F) / 32768.0F;
     s_last_rate_tick_ms = now_ms;
   }
   else if (s_frame[1] == HWT101_ANGLE_FRAME)
   {
-    s_hwt101_state.yaw_deg = ((float)calibrated_z * 180.0F) / 32768.0F;
-    s_hwt101_state.last_update_tick_ms = now_ms;
-    s_hwt101_state.valid = true;
+    g_hwt101_state.yaw_deg = ((float)calibrated_z * 180.0F) / 32768.0F;
+    g_hwt101_state.last_update_tick_ms = now_ms;
+    g_hwt101_state.valid = true;
   }
 }
 
@@ -90,7 +90,7 @@ static void Hwt101_ParseByte(uint8_t byte, uint32_t now_ms)
 
   if (Hwt101_ChecksumIsValid(s_frame))
   {
-    ++s_valid_frame_count;
+    ++g_hwt101_valid_frame_count;
     Hwt101_DecodeFrame(now_ms);
     s_frame_index = 0U;
   }
@@ -118,9 +118,9 @@ bool Hwt101_Init(void)
   s_overflow_count = 0U;
   s_frame_index = 0U;
   s_last_rate_tick_ms = 0U;
-  s_valid_frame_count = 0U;
+  g_hwt101_valid_frame_count = 0U;
   s_checksum_error_count = 0U;
-  memset(&s_hwt101_state, 0, sizeof(s_hwt101_state));
+  memset(&g_hwt101_state, 0, sizeof(g_hwt101_state));
   if (huart4.Init.BaudRate != HWT101_UART_BAUD)
   {
     return false;
@@ -137,15 +137,15 @@ void Hwt101_Process(uint32_t now_ms)
     Hwt101_ParseByte(byte, now_ms);
   }
 
-  if (s_hwt101_state.valid &&
-      ((uint32_t)(now_ms - s_hwt101_state.last_update_tick_ms) > HWT101_DATA_TIMEOUT_MS))
+  if (g_hwt101_state.valid &&
+      ((uint32_t)(now_ms - g_hwt101_state.last_update_tick_ms) > HWT101_DATA_TIMEOUT_MS))
   {
-    s_hwt101_state.valid = false;
+    g_hwt101_state.valid = false;
   }
   if ((s_last_rate_tick_ms != 0U) &&
       ((uint32_t)(now_ms - s_last_rate_tick_ms) > HWT101_DATA_TIMEOUT_MS))
   {
-    s_hwt101_state.yaw_rate_dps = 0.0F;
+    g_hwt101_state.yaw_rate_dps = 0.0F;
   }
 }
 
@@ -178,7 +178,7 @@ void Hwt101_OnError(void)
 
 ImuState_t Hwt101_GetState(void)
 {
-  return s_hwt101_state;
+  return g_hwt101_state;
 }
 
 uint32_t Hwt101_GetOverflowCount(void)
@@ -188,7 +188,7 @@ uint32_t Hwt101_GetOverflowCount(void)
 
 uint32_t Hwt101_GetValidFrameCount(void)
 {
-  return s_valid_frame_count;
+  return g_hwt101_valid_frame_count;
 }
 
 uint32_t Hwt101_GetChecksumErrorCount(void)
