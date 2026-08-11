@@ -10,6 +10,8 @@
 #define MOTOR_PWM_MAX_US                   2000U
 #define MOTOR_SAFE_BOOT_MS                 2000U
 #define MOTOR_COMMAND_TIMEOUT_MS            250U
+#define MOTOR_BENCH_DELTA_US                 100U
+#define MOTOR_BENCH_DURATION_MS              600U
 
 #define LEGACY_NORMAL_SPEED                  20U
 #define LEGACY_IMPACT_SPEED                  30U
