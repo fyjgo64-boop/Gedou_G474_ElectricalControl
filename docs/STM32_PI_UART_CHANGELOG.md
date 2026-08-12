@@ -79,3 +79,24 @@ Keil Watch 中展开 `g_debug_demo_state.pi_link`：
   为 Cortex 调试访问提供统一 USB 接口。
 - [Keil µVision 命令行](https://www.keil.com/support/man/docs/uv4/uv4_commandline.asp)：`-b` 构建、
   `-f` 下载、`-d` 调试。
+
+## 2026-08-13：切换为单向 `TARGET_INFO` 比赛帧
+
+按最终职责边界，树莓派只向 STM32 提供目标语义，STM32 不再回传 PONG。旧的 8 字节心跳实现已替换为
+12 字节 `TARGET_INFO` 接收器；树莓派端详细字段定义见
+`ComputerSensor/docs/TARGET_INFO_PROTOCOL.md`。
+
+- 帧头/类型：`A5 5A 10`；序号为 8 位自然回绕。
+- 方位角 `int16` 小端（左正右负），距离 `uint16` 小端毫米，未知距离 `0xFFFF`。
+- CRC 改为覆盖字节 0..10 的 CRC-8/SMBUS（poly `0x07`、init `0x00`）。
+- STM32 严格校验目标枚举、置信度、flags 保留位及有效方位范围。
+- 超过 200 ms 没有合法帧时，只清除 `frame_fresh` 和 `target_valid`，不触发故障或电机动作。
+- `g_debug_demo_state.pi_target` 提供字段、计数器和序号，供 CMSIS-DAP/Keil Watch 验证。
+- 原 `0xBB` 视觉解析代码保留兼容，但正式树莓派比赛链路只发送 `TARGET_INFO`。
+
+### 实机结果
+
+- ARMCC 5.06u7：`0 Error(s), 0 Warning(s)`；CMSIS-DAP 下载完成并 `Verify OK`。
+- 在首个合法帧处通过临时调试断点读取解析状态：target=1、bearing=-32、distance=780、
+  confidence=94，四个 flags 均有效；合法帧计数为 1，CRC/格式/序号间隙错误均为 0。
+- 验收断点仅存在于隔离构建副本，最终提交与最终烧录固件不含调试断点或调试 hook。

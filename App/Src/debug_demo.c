@@ -32,8 +32,7 @@ static void DebugDemo_UpdateInputs(void)
   g_debug_demo_state.imu_valid_frame_count = Hwt101_GetValidFrameCount();
   g_debug_demo_state.imu_checksum_error_count = Hwt101_GetChecksumErrorCount();
   g_debug_demo_state.imu_overflow_count = Hwt101_GetOverflowCount();
-  g_debug_demo_state.pi_link = PiLinkProtocol_GetState();
-  g_debug_demo_state.pi_link_uart_tx_error_count = VisionUart_GetTxErrorCount();
+  g_debug_demo_state.pi_target = PiTargetProtocol_GetState();
 }
 
 static bool DebugDemo_ReadKeyPressed(void)

@@ -23,8 +23,7 @@ typedef struct
   uint32_t imu_valid_frame_count;
   uint32_t imu_checksum_error_count;
   uint32_t imu_overflow_count;
-  PiLinkState_t pi_link;
-  uint32_t pi_link_uart_tx_error_count;
+  PiTargetState_t pi_target;
   bool key_raw_pressed;
   bool key_stable_pressed;
   bool key_start_pending;

@@ -31,7 +31,7 @@
 #define VISION_FRAME_SIZE                      7U
 #define VISION_RX_DMA_SIZE                    64U
 #define VISION_RX_RING_SIZE                  128U
-#define PI_LINK_TIMEOUT_MS                  1500U
+#define PI_TARGET_TIMEOUT_MS                 200U
 
 #define HWT101_UART_BAUD                  115200U
 #define HWT101_RX_DMA_SIZE                    64U

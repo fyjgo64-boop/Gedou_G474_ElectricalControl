@@ -85,75 +85,97 @@ VisionState_t VisionProtocol_GetState(void)
   return s_state;
 }
 
-#define PI_LINK_HEADER        0xA5U
-#define PI_LINK_VERSION       0x01U
-#define PI_LINK_TYPE_PING     0x01U
-#define PI_LINK_CRC_DATA_SIZE 6U
+#define PI_TARGET_HEADER_0       0xA5U
+#define PI_TARGET_HEADER_1       0x5AU
+#define PI_TARGET_TYPE_INFO      0x10U
+#define PI_TARGET_CRC_DATA_SIZE 11U
+#define PI_TARGET_FLAG_VALID     0x01U
+#define PI_TARGET_FLAG_BEARING   0x02U
+#define PI_TARGET_FLAG_DISTANCE  0x04U
+#define PI_TARGET_FLAG_STABLE    0x08U
+#define PI_TARGET_FLAGS_MASK     0x0FU
 
-static PiLinkState_t s_pi_link_state;
-static uint8_t s_pi_link_frame[PI_LINK_FRAME_SIZE];
-static uint8_t s_pi_link_frame_index;
-static PiLinkRequest_t s_pi_link_request;
-static bool s_pi_link_request_pending;
-static bool s_pi_link_candidate;
+static PiTargetState_t s_pi_target_state;
+static uint8_t s_pi_target_frame[PI_TARGET_FRAME_SIZE];
+static uint8_t s_pi_target_frame_index;
+static bool s_pi_target_candidate;
+static bool s_pi_target_has_sequence;
 
-static uint16_t PiLinkProtocol_Crc16Ccitt(const uint8_t *data, size_t length)
+static uint8_t PiTargetProtocol_Crc8(const uint8_t *data, size_t length)
 {
-  uint16_t crc = 0xFFFFU;
+  uint8_t crc = 0x00U;
   size_t index;
 
   for (index = 0U; index < length; ++index)
   {
     uint8_t bit;
-    crc ^= (uint16_t)data[index] << 8U;
+    crc ^= data[index];
     for (bit = 0U; bit < 8U; ++bit)
     {
-      crc = ((crc & 0x8000U) != 0U) ?
-        (uint16_t)((crc << 1U) ^ 0x1021U) : (uint16_t)(crc << 1U);
+      crc = ((crc & 0x80U) != 0U) ?
+        (uint8_t)((crc << 1U) ^ 0x07U) : (uint8_t)(crc << 1U);
     }
   }
   return crc;
 }
 
-static void PiLinkProtocol_ParseFrame(uint32_t now_ms)
+static void PiTargetProtocol_ParseFrame(uint32_t now_ms)
 {
-  const uint16_t received_crc =
-    (uint16_t)s_pi_link_frame[6] | ((uint16_t)s_pi_link_frame[7] << 8U);
+  const uint8_t sequence = s_pi_target_frame[3];
+  const uint8_t target = s_pi_target_frame[4];
+  const int16_t bearing = (int16_t)((uint16_t)s_pi_target_frame[5] |
+    ((uint16_t)s_pi_target_frame[6] << 8U));
+  const uint16_t distance = (uint16_t)s_pi_target_frame[7] |
+    ((uint16_t)s_pi_target_frame[8] << 8U);
+  const uint8_t confidence = s_pi_target_frame[9];
+  const uint8_t flags = s_pi_target_frame[10];
 
-  if (received_crc !=
-      PiLinkProtocol_Crc16Ccitt(s_pi_link_frame, PI_LINK_CRC_DATA_SIZE))
+  if (s_pi_target_frame[11] !=
+      PiTargetProtocol_Crc8(s_pi_target_frame, PI_TARGET_CRC_DATA_SIZE))
   {
-    ++s_pi_link_state.crc_error_count;
+    ++s_pi_target_state.crc_error_count;
     return;
   }
-  if ((s_pi_link_frame[1] != PI_LINK_VERSION) ||
-      (s_pi_link_frame[2] != PI_LINK_TYPE_PING))
+  if ((s_pi_target_frame[2] != PI_TARGET_TYPE_INFO) ||
+      (target > (uint8_t)PI_TARGET_OBSTACLE) ||
+      (confidence > 100U) || ((flags & (uint8_t)~PI_TARGET_FLAGS_MASK) != 0U) ||
+      (((flags & PI_TARGET_FLAG_BEARING) != 0U) &&
+       ((bearing < -180) || (bearing > 180))))
   {
-    ++s_pi_link_state.format_error_count;
+    ++s_pi_target_state.format_error_count;
     return;
   }
 
-  memcpy(s_pi_link_request.frame, s_pi_link_frame, PI_LINK_FRAME_SIZE);
-  s_pi_link_request.received_tick_ms = now_ms;
-  s_pi_link_request_pending = true;
-  s_pi_link_state.connected = true;
-  s_pi_link_state.last_sequence =
-    (uint16_t)s_pi_link_frame[3] | ((uint16_t)s_pi_link_frame[4] << 8U);
-  s_pi_link_state.last_rx_tick_ms = now_ms;
-  ++s_pi_link_state.valid_ping_count;
+  if (s_pi_target_has_sequence &&
+      (sequence != (uint8_t)(s_pi_target_state.last_sequence + 1U)))
+  {
+    ++s_pi_target_state.sequence_gap_count;
+  }
+  s_pi_target_has_sequence = true;
+  s_pi_target_state.frame_fresh = true;
+  s_pi_target_state.target_valid = (flags & PI_TARGET_FLAG_VALID) != 0U;
+  s_pi_target_state.bearing_valid = (flags & PI_TARGET_FLAG_BEARING) != 0U;
+  s_pi_target_state.distance_valid = (flags & PI_TARGET_FLAG_DISTANCE) != 0U;
+  s_pi_target_state.target_stable = (flags & PI_TARGET_FLAG_STABLE) != 0U;
+  s_pi_target_state.target = (PiTargetType_t)target;
+  s_pi_target_state.bearing_deg = bearing;
+  s_pi_target_state.distance_mm = distance;
+  s_pi_target_state.confidence = confidence;
+  s_pi_target_state.last_sequence = sequence;
+  s_pi_target_state.last_rx_tick_ms = now_ms;
+  ++s_pi_target_state.valid_frame_count;
 }
 
-void PiLinkProtocol_Init(void)
+void PiTargetProtocol_Init(void)
 {
-  memset(&s_pi_link_state, 0, sizeof(s_pi_link_state));
-  memset(s_pi_link_frame, 0, sizeof(s_pi_link_frame));
-  memset(&s_pi_link_request, 0, sizeof(s_pi_link_request));
-  s_pi_link_frame_index = 0U;
-  s_pi_link_request_pending = false;
-  s_pi_link_candidate = false;
+  memset(&s_pi_target_state, 0, sizeof(s_pi_target_state));
+  memset(s_pi_target_frame, 0, sizeof(s_pi_target_frame));
+  s_pi_target_frame_index = 0U;
+  s_pi_target_candidate = false;
+  s_pi_target_has_sequence = false;
 }
 
-void PiLinkProtocol_Feed(const uint8_t *data, size_t length, uint32_t now_ms)
+void PiTargetProtocol_Feed(const uint8_t *data, size_t length, uint32_t now_ms)
 {
   size_t index;
 
@@ -165,62 +187,67 @@ void PiLinkProtocol_Feed(const uint8_t *data, size_t length, uint32_t now_ms)
   for (index = 0U; index < length; ++index)
   {
     const uint8_t byte = data[index];
-    if (s_pi_link_frame_index == 0U)
+    if (s_pi_target_frame_index == 0U)
     {
-      if (byte == PI_LINK_HEADER)
+      if (byte == PI_TARGET_HEADER_0)
       {
-        s_pi_link_frame[s_pi_link_frame_index++] = byte;
-        s_pi_link_candidate = true;
+        s_pi_target_frame[0] = byte;
+        s_pi_target_frame_index = 1U;
+        s_pi_target_candidate = true;
       }
       continue;
     }
 
-    s_pi_link_frame[s_pi_link_frame_index++] = byte;
-    if (s_pi_link_frame_index == PI_LINK_FRAME_SIZE)
+    if (s_pi_target_frame_index == 1U)
     {
-      PiLinkProtocol_ParseFrame(now_ms);
-      s_pi_link_frame_index = (byte == PI_LINK_HEADER) ? 1U : 0U;
-      s_pi_link_candidate = (s_pi_link_frame_index == 1U);
-      if (s_pi_link_frame_index == 1U)
+      if (byte == PI_TARGET_HEADER_1)
       {
-        s_pi_link_frame[0] = byte;
+        s_pi_target_frame[1] = byte;
+        s_pi_target_frame_index = 2U;
+      }
+      else if (byte == PI_TARGET_HEADER_0)
+      {
+        s_pi_target_frame[0] = byte;
+      }
+      else
+      {
+        s_pi_target_frame_index = 0U;
+        s_pi_target_candidate = false;
+      }
+      continue;
+    }
+
+    s_pi_target_frame[s_pi_target_frame_index++] = byte;
+    if (s_pi_target_frame_index == PI_TARGET_FRAME_SIZE)
+    {
+      PiTargetProtocol_ParseFrame(now_ms);
+      s_pi_target_frame_index = (byte == PI_TARGET_HEADER_0) ? 1U : 0U;
+      s_pi_target_candidate = (s_pi_target_frame_index == 1U);
+      if (s_pi_target_frame_index == 1U)
+      {
+        s_pi_target_frame[0] = byte;
       }
     }
   }
 }
 
-void PiLinkProtocol_Process(uint32_t now_ms)
+void PiTargetProtocol_Process(uint32_t now_ms)
 {
-  if (s_pi_link_state.connected &&
-      ((uint32_t)(now_ms - s_pi_link_state.last_rx_tick_ms) >
-       PI_LINK_TIMEOUT_MS))
+  if (s_pi_target_state.frame_fresh &&
+      ((uint32_t)(now_ms - s_pi_target_state.last_rx_tick_ms) >
+       PI_TARGET_TIMEOUT_MS))
   {
-    s_pi_link_state.connected = false;
+    s_pi_target_state.frame_fresh = false;
+    s_pi_target_state.target_valid = false;
   }
 }
 
-bool PiLinkProtocol_TakeRequest(PiLinkRequest_t *request)
+PiTargetState_t PiTargetProtocol_GetState(void)
 {
-  if ((request == NULL) || !s_pi_link_request_pending)
-  {
-    return false;
-  }
-  *request = s_pi_link_request;
-  s_pi_link_request_pending = false;
-  return true;
+  return s_pi_target_state;
 }
 
-PiLinkState_t PiLinkProtocol_GetState(void)
+bool PiTargetProtocol_IsCandidate(void)
 {
-  return s_pi_link_state;
-}
-
-bool PiLinkProtocol_IsCandidate(void)
-{
-  return s_pi_link_candidate;
-}
-
-void PiLinkProtocol_ConfirmReply(void)
-{
-  ++s_pi_link_state.reply_count;
+  return s_pi_target_candidate;
 }

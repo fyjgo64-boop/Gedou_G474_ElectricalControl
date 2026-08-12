@@ -11,8 +11,6 @@ static uint8_t s_ring[VISION_RX_RING_SIZE];
 static volatile uint16_t s_head;
 static volatile uint16_t s_tail;
 static volatile uint32_t s_overflow_count;
-static uint32_t s_tx_error_count;
-static uint8_t s_reply[PI_LINK_FRAME_SIZE];
 
 static bool VisionUart_StartReceive(void)
 {
@@ -29,10 +27,8 @@ bool VisionUart_Init(void)
   s_head = 0U;
   s_tail = 0U;
   s_overflow_count = 0U;
-  s_tx_error_count = 0U;
   VisionProtocol_Init();
-  PiLinkProtocol_Init();
-  memset(s_reply, 0, sizeof(s_reply));
+  PiTargetProtocol_Init();
   if (huart3.Init.BaudRate != VISION_UART_BAUD)
   {
     return false;
@@ -83,61 +79,19 @@ void VisionUart_Process(uint32_t now_ms)
     size_t index;
     for (index = 0U; index < count; ++index)
     {
-      const bool pi_candidate_before = PiLinkProtocol_IsCandidate();
-      PiLinkProtocol_Feed(&chunk[index], 1U, now_ms);
-      if (!pi_candidate_before && !PiLinkProtocol_IsCandidate())
+      const bool pi_candidate_before = PiTargetProtocol_IsCandidate();
+      PiTargetProtocol_Feed(&chunk[index], 1U, now_ms);
+      if (!pi_candidate_before && !PiTargetProtocol_IsCandidate())
       {
         VisionProtocol_Feed(&chunk[index], 1U, now_ms);
       }
     }
   }
 
-  PiLinkProtocol_Process(now_ms);
-
-  {
-    PiLinkRequest_t request;
-    if (PiLinkProtocol_TakeRequest(&request))
-    {
-      s_reply[0] = 0xA5U;
-      s_reply[1] = 0x01U;
-      s_reply[2] = 0x81U;
-      s_reply[3] = request.frame[3];
-      s_reply[4] = request.frame[4];
-      s_reply[5] = 0U;
-      {
-        uint16_t crc = 0xFFFFU;
-        size_t frame_index;
-        for (frame_index = 0U; frame_index < 6U; ++frame_index)
-        {
-          uint8_t bit;
-          crc ^= (uint16_t)s_reply[frame_index] << 8U;
-          for (bit = 0U; bit < 8U; ++bit)
-          {
-            crc = ((crc & 0x8000U) != 0U) ?
-              (uint16_t)((crc << 1U) ^ 0x1021U) : (uint16_t)(crc << 1U);
-          }
-        }
-        s_reply[6] = (uint8_t)(crc & 0xFFU);
-        s_reply[7] = (uint8_t)(crc >> 8U);
-      }
-      if (HAL_UART_Transmit(&huart3, s_reply, sizeof(s_reply), 10U) != HAL_OK)
-      {
-        ++s_tx_error_count;
-      }
-      else
-      {
-        PiLinkProtocol_ConfirmReply();
-      }
-    }
-  }
+  PiTargetProtocol_Process(now_ms);
 }
 
 uint32_t VisionUart_GetOverflowCount(void)
 {
   return s_overflow_count;
-}
-
-uint32_t VisionUart_GetTxErrorCount(void)
-{
-  return s_tx_error_count;
 }
