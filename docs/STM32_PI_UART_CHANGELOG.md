@@ -50,6 +50,14 @@ CRC 参数：poly=`0x1021`、init=`0xFFFF`、refin=false、refout=false、xorout
   TX/RX 是否按上述方式交叉、GND 是否共地、是否确实接到 PB10/PB11，再重新验收；不要把同名
   TX 接同名 TX。
 
+### 2026-08-13 接线调整后复测
+
+- 不修改代码、不重新烧录，重新启动 `computer-sensor-stm32-link` 后约 0.5 秒建立链路。
+- 清零后的连续实测为 `ping_count=12`、`pong_count=12`、`crc_error_count=0`、
+  `format_error_count=0`、`timeout_count=0`。
+- `/stm32/link_status.connected=true`，最后序号为 12，实测往返延迟约 3.15 ms。
+- 结论：Pi GPIO14/15 ↔ STM32 USART3 的 115200 8N1 双向通信已通过实机验收。
+
 ## CMSIS-DAP 调试观察
 
 Keil Watch 中展开 `g_debug_demo_state.pi_link`：
