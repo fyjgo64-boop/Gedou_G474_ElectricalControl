@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "hwt101.h"
+#include "pi_link_protocol.h"
 
 typedef enum
 {
@@ -22,6 +23,8 @@ typedef struct
   uint32_t imu_valid_frame_count;
   uint32_t imu_checksum_error_count;
   uint32_t imu_overflow_count;
+  PiLinkState_t pi_link;
+  uint32_t pi_link_uart_tx_error_count;
   bool key_raw_pressed;
   bool key_stable_pressed;
   bool key_start_pending;

@@ -9,6 +9,9 @@
 - TIM2：PA0~PA3 对应 CH1~CH4，1 MHz 计数，20 ms 周期，四路初始 1500 us。
 - 数字输入：PA5、PA6、PB0、PB1、PB12~PB15，内部上拉、低电平有效。
 - USART3：PB10/PB11，115200 8N1，DMA1 Channel 1 RX + IDLE。
+- USART3 现用于 Raspberry Pi 5 通信：Pi GPIO14 TX→PB11 RX、Pi GPIO15 RX←PB10 TX，并共地；
+  原视觉 7 字节帧保持兼容，同时增加 CRC 心跳链路。详见
+  [`docs/STM32_PI_UART_CHANGELOG.md`](docs/STM32_PI_UART_CHANGELOG.md)。
 - UART4：PC10/PC11，115200 8N1，DMA1 Channel 2 RX + IDLE；实机已确认 HWT101 使用 115200，并按官方 11 字节 TTL 协议解析 Roll/Pitch/Yaw 与三轴角速度。
 - SWD：PA13/PA14 保留。
 
@@ -50,6 +53,7 @@ PB6 KEY 使用内部上拉，插座另一端接 GND：松开为高、按下为�
 Core/        CubeMX 生成的启动与独立外设初始化代码
 Drivers/     STM32CubeG4 V1.6.3 HAL/CMSIS
 App/         电机、传感器空间解析、视觉协议、HWT101 接收与解析
+docs/        从 2026-08-13 起的 Pi 5 ↔ STM32 USART3 变更与验收记录
 MDK-ARM/     Keil MDK-ARM 工程
 Gedou_G474.ioc
 ```

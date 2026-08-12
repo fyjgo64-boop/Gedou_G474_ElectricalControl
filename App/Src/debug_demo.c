@@ -4,7 +4,9 @@
 #include "app_config.h"
 #include "main.h"
 #include "motor_driver.h"
+#include "pi_link_protocol.h"
 #include "sensor_driver.h"
+#include "vision_uart.h"
 
 DebugDemoState_t g_debug_demo_state;
 static bool s_key_candidate_pressed;
@@ -30,6 +32,8 @@ static void DebugDemo_UpdateInputs(void)
   g_debug_demo_state.imu_valid_frame_count = Hwt101_GetValidFrameCount();
   g_debug_demo_state.imu_checksum_error_count = Hwt101_GetChecksumErrorCount();
   g_debug_demo_state.imu_overflow_count = Hwt101_GetOverflowCount();
+  g_debug_demo_state.pi_link = PiLinkProtocol_GetState();
+  g_debug_demo_state.pi_link_uart_tx_error_count = VisionUart_GetTxErrorCount();
 }
 
 static bool DebugDemo_ReadKeyPressed(void)
