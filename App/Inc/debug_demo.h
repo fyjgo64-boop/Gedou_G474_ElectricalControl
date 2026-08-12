@@ -37,6 +37,8 @@ typedef struct
   uint32_t forward_rejected_count;
 } DebugDemoState_t;
 
+/* Write 1 in Keil Watch to request the original forward demo. */
+extern volatile uint8_t g_forward_demo_request;
 /* One global view containing all eight sensors, IMU values and forward-test state. */
 extern DebugDemoState_t g_debug_demo_state;
 

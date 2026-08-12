@@ -8,6 +8,7 @@
 #include "sensor_driver.h"
 #include "vision_uart.h"
 
+volatile uint8_t g_forward_demo_request;
 DebugDemoState_t g_debug_demo_state;
 static bool s_key_candidate_pressed;
 static bool s_key_press_seen;
@@ -157,6 +158,7 @@ void DebugDemo_Init(uint32_t now_ms)
   const bool initial_pressed = DebugDemo_ReadKeyPressed();
 
   memset(&g_debug_demo_state, 0, sizeof(g_debug_demo_state));
+  g_forward_demo_request = 0U;
   g_debug_demo_state.key_raw_pressed = initial_pressed;
   g_debug_demo_state.key_stable_pressed = initial_pressed;
   s_key_candidate_pressed = initial_pressed;
@@ -167,6 +169,8 @@ void DebugDemo_Init(uint32_t now_ms)
 
 void DebugDemo_Process(uint32_t now_ms)
 {
+  bool watch_request;
+
   DebugDemo_UpdateInputs();
   DebugDemo_UpdateKey(now_ms);
 
@@ -187,13 +191,23 @@ void DebugDemo_Process(uint32_t now_ms)
     return;
   }
 
-  if (!g_debug_demo_state.key_start_pending)
+  watch_request = (g_forward_demo_request != 0U);
+  if (!g_debug_demo_state.key_start_pending && !watch_request)
   {
     return;
   }
 
+  if (watch_request)
+  {
+    g_forward_demo_request = 0U;
+  }
+
   if (!Motor_IsReady())
   {
+    if (watch_request)
+    {
+      ++g_debug_demo_state.forward_rejected_count;
+    }
     return;
   }
 
