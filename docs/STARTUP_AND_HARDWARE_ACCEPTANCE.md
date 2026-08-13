@@ -1,15 +1,17 @@
 # STM32G474 比赛固件使用、启动和验收说明
 
-## 当前烧录配置
+## 当前源码配置
 
 - 启动方式：`ROBOT_START_MODE_KEY`，PB6/KEY1 按下后松开启动。
 - 直行航向保持：`HEADING_HOLD_ENABLE=0`，第一次场测先用开环方向。
-- 登台成功、左/右边缘、掉台判据：均为 `0x00`，等待真实场地 mask 确认。
+- 登台成功：本次尝试先稳定检测到 IN4+IN5 贴地（`0x18`），再检测到任一侧腾空。
+- 巡台边缘：IN5 腾空为左侧危险，IN4 腾空为右侧危险。
+- 掉台后主动重新登台：`BATTLE_RECLIMB_*` 仍为 `0x00`，等待独立掉台传感器映射。
 - Pi `TARGET_INFO`：继续接收和观察，本版不直接控制电机。
 
-> **重要：**当前登台完成判据默认关闭。PB6 按下后松开，机器人会循环执行
-> “倒车登台约 3 s → 前进约 1 s 重试”。未完成场地 mask 标定前，必须先架空四轮，
-> 人员保持在总电源开关旁，不要直接在地面按 PB6。
+> **重要：**当前源码已修正，但只有重新 Build + Download 后 MCU 才会执行新逻辑。首次验证必须先
+> 架空四轮或断开电机动力，人工依次模拟 `0x18 -> 0x08` 和 `0x18 -> 0x10`；人员保持在总电源
+> 开关旁。若本次尝试从未稳定见到 `0x18`，3 s 后仍会前进 1 s 并重新尝试，不会直接判定成功。
 
 ## 接线
 
@@ -45,7 +47,8 @@ Watch 1 已加入 `g_battle_debug`，建议展开以下字段：
 
 - `battle_state`、`battle_phase`、`state_enter_tick`；
 - `start_mode`、`start_triggered`、`sensor_cover_condition`、`sensor_cover_elapsed_ms`；
-- `stable_sensor_mask`、`climb_attempt_count`、`climb_elapsed_ms`；
+- `stable_sensor_mask`、`front_left_ground`、`front_right_ground`、`climb_ground_armed`、
+  `climb_attempt_count`、`climb_elapsed_ms`；
 - `imu_valid`、`yaw_deg`、`yaw_rate_dps`；
 - `command_forward`、`command_turn`；
 - `pi_frame_fresh`、`pi_target_valid`、`pi_target`、`pi_bearing_deg`、`pi_distance_mm`。
@@ -101,7 +104,7 @@ docker exec computer-sensor-stm32-link bash -lc '
   `1A2B97A6A54FA15A447E150411E5E18BC4BFAC7AD7C8DCBA783CCA26B8ADCCF5`。
 - 烧录的 HEX SHA-256：
   `1F7ED7328358DAEFECB24152B782BDB28FCE1C6A9A56884636F5B403DA89624C`。
-- 默认为 KEY 启动、heading hold 关闭、场地判据 mask 关闭。烧录后没有触发 PB6，
+- 该次烧录为 KEY 启动、heading hold 关闭、场地判据 mask 关闭；它早于本次 IN4/IN5 修正。烧录后没有触发 PB6，
   没有执行着地运动验收。
 - 本轮无界面 Keil Watch 自动脚本未按预期退出，所以未将本轮 RAM/CCR 自动读取记为通过；
   已在退出调试会话后重新执行一次完整下载与 Verify，确保 MCU 恢复独立运行。
@@ -115,4 +118,4 @@ docker stop computer-sensor-stm32-link
 ## 第一次场测
 
 严格按 `docs/BATTLE_FSM_FIELD_TEST.md` 的 J 节执行：电机架空→基本方向→地面低速直行→
-非接触启动→采集登台 mask→倒车登台→转身→采集边缘 mask→巡台→重新登台。
+非接触启动→静态复核 `0x18/0x08/0x10`→倒车登台→转身→复核左右边缘→巡台→重新登台。

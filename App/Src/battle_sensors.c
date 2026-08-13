@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include "app_config.h"
 #include "sensor_driver.h"
+#include "sensor_layout.h"
+
+static bool s_climb_ground_armed;
 
 static bool Battle_MaskMatches(uint8_t stable_mask,
                                uint8_t any_mask,
@@ -22,25 +25,40 @@ static bool Battle_MaskMatches(uint8_t stable_mask,
 bool Battle_IsClimbComplete(void)
 {
   const uint8_t mask = Sensor_GetSnapshot().stable_detected_mask;
-  return Battle_MaskMatches(mask,
-                            BATTLE_CLIMB_COMPLETE_ANY_MASK,
-                            BATTLE_CLIMB_COMPLETE_ALL_MASK);
+  const bool both_front_ground =
+    (mask & SENSOR_MASK_FRONT_45) == SENSOR_MASK_FRONT_45;
+
+  if (!s_climb_ground_armed)
+  {
+    if (both_front_ground)
+    {
+      s_climb_ground_armed = true;
+    }
+    return false;
+  }
+  return !both_front_ground;
+}
+
+void BattleSensors_BeginClimbAttempt(void)
+{
+  s_climb_ground_armed = false;
+}
+
+bool Battle_IsClimbGroundArmed(void)
+{
+  return s_climb_ground_armed;
 }
 
 bool Battle_IsLeftDanger(void)
 {
   const uint8_t mask = Sensor_GetSnapshot().stable_detected_mask;
-  return Battle_MaskMatches(mask,
-                            BATTLE_LEFT_DANGER_ANY_MASK,
-                            BATTLE_LEFT_DANGER_ALL_MASK);
+  return (mask & SENSOR_MASK_FRONT_LEFT_45) == 0U;
 }
 
 bool Battle_IsRightDanger(void)
 {
   const uint8_t mask = Sensor_GetSnapshot().stable_detected_mask;
-  return Battle_MaskMatches(mask,
-                            BATTLE_RIGHT_DANGER_ANY_MASK,
-                            BATTLE_RIGHT_DANGER_ALL_MASK);
+  return (mask & SENSOR_MASK_FRONT_RIGHT_45) == 0U;
 }
 
 bool Battle_IsReclimbRequired(void)

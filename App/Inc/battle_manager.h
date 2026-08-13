@@ -40,6 +40,9 @@ typedef struct
   bool sensor_cover_condition;
   uint32_t sensor_cover_elapsed_ms;
   uint8_t stable_sensor_mask;
+  bool front_left_ground;
+  bool front_right_ground;
+  bool climb_ground_armed;
   uint32_t climb_attempt_count;
   uint32_t climb_elapsed_ms;
   bool imu_valid;

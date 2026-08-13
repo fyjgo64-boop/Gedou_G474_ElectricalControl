@@ -76,7 +76,7 @@
 #define CLIMB_TURN_FALLBACK_MS                427U
 #define CLIMB_TURN_TIMEOUT_MS                 900U
 
-/* Patrol and edge escape. Sensor meanings remain disabled until field confirmation. */
+/* Patrol and edge escape. IN4/IN5 are the downward ground-contact sensors. */
 #define PATROL_FORWARD_SPEED                   20U
 #define ESCAPE_BACK_SPEED                      30U
 #define ESCAPE_BACK_MS                        500U
@@ -91,16 +91,7 @@
 #define RECLIMB_APPROACH_MS                   200U
 #define BATTLE_TURN_IMU_MAX_STEP_DEG          45.0F
 
-/*
- * Unverified G474 field semantics. A zero mask disables that predicate safely.
- * Set these only after observing stable_detected_mask on the real arena.
- */
-#define BATTLE_CLIMB_COMPLETE_ANY_MASK        0x00U
-#define BATTLE_CLIMB_COMPLETE_ALL_MASK        0x00U
-#define BATTLE_LEFT_DANGER_ANY_MASK           0x00U
-#define BATTLE_LEFT_DANGER_ALL_MASK           0x00U
-#define BATTLE_RIGHT_DANGER_ANY_MASK          0x00U
-#define BATTLE_RIGHT_DANGER_ALL_MASK          0x00U
+/* The separate legacy ADC drop/reclimb sensors have not been mapped on G474. */
 #define BATTLE_RECLIMB_ANY_MASK               0x00U
 #define BATTLE_RECLIMB_ALL_MASK               0x00U
 #define BATTLE_ESCAPE_BOTH_TURN_LEFT             1U

@@ -79,18 +79,25 @@ WAIT_START
 
 以上全部集中在 `App/Inc/app_config.h`，不是分散魔法数。
 
-## G. 必须在真实场地确认的判据
+## G. IN4/IN5 贴地判据
 
-赛规要求自主登台和掉落后自主重新登台，但赛规与现有工程都没有给出 G474 八路 STAB 的
-下列已验证语义：
+对比 F407 旧工程可确认，`left_bian/right_bian` 为上拉数字输入：两侧均贴地时继续登台；
+任意一侧从贴地变为腾空后结束登台。G474 输入驱动已经统一成“低电平有效、mask 位 1 表示检测到”，
+并结合当前实物空间映射得到：
 
-- `Battle_IsClimbComplete()`：倒车已登上 6 cm 高平台；
-- `Battle_IsLeftDanger()` / `Battle_IsRightDanger()`：左/右边缘危险；
-- `Battle_IsReclimbRequired()`：比赛中真实掉台，需重新登台。
+| 状态 | `stable_detected_mask & 0x18` | 业务解释 |
+|---|---:|---|
+| IN4、IN5 都贴地 | `0x18` | 允许解锁登台完成检测；巡台安全 |
+| IN5 腾空、IN4 贴地 | `0x08` | 登台完成；巡台左侧危险，后退后右转 |
+| IN4 腾空、IN5 贴地 | `0x10` | 登台完成；巡台右侧危险，后退后左转 |
+| 两侧均腾空 | `0x00` | 登台完成；巡台双侧危险，按配置选择退避方向 |
 
-这些接口已集中在 `battle_sensors.c`，宏在 `app_config.h`。当前对应 ANY/ALL mask 全为
-`0x00`，因而安全地返回 `false`。**此时启动后会按 3 s 倒车 + 1 s 前进循环重试，
-不会假装“登台成功”进入巡台。**必须先架空/低功率观测场地 mask，再填入经实测确认的判据。
+`BattleSensors_BeginClimbAttempt()` 会在每次进入 `CLIMB_ACCEL` 时清除记忆。只有本次尝试中先稳定
+见到 `0x18`，`Battle_IsClimbComplete()` 才会被解锁；随后任意一位消失才返回 `true`。因此上电时
+传感器已经悬空、插头松脱或尚未接触地面，均不会被误判成“已登台”。输入仍经过 5 ms 稳定去抖。
+
+`Battle_IsReclimbRequired()` 所对应的旧 F407 ADC 掉台传感器尚未映射到 G474，故
+`BATTLE_RECLIMB_*` 继续保持 `0x00`。它只影响巡台中主动重新登台，不影响上述登台完成和边缘退避。
 
 ## H. 直行纠偏
 
@@ -131,13 +138,14 @@ Pi 超时也不会使 STM32 进入 `FAULT`。
 3. **地面低速直行**：先保持 `HEADING_HOLD_ENABLE=0`，单独确认 speed 20 的方向和静态 trim 需求。
 4. **非接触启动**：仍架空，切换 SENSOR_COVER；逐路观察 `stable_sensor_mask`，确认
    `0xBE` 关系、持续计时及只触发一次。发令前不要遮挡六路。
-5. **登台判据采集**：暂不启用任何占位 mask，手动缓慢移动车体经过坡/平台，记录原始与稳定 mask；
-   只将重复可现的组合填入 `BATTLE_CLIMB_COMPLETE_*`。
-6. **倒车登台**：低功率、人员在断电开关旁，先调加速/超时，再验证成功减速。
+5. **贴地判据静态验证**：不驱动电机，确认两侧贴地为 `0x18`；分别抬起左/右前侧时依次看到
+   `0x08` / `0x10`，同时观察 `front_left_ground`、`front_right_ground`。
+6. **倒车登台**：低功率、人员在断电开关旁，确认 `climb_ground_armed` 先由 false 变 true，
+   随后一侧腾空才进入 `CLIMB_DECEL`；再调加速/超时。
 7. **180° 转身**：先看 `imu_valid` 与 yaw 正负，再调 target/slowdown/tolerance/timeout；拔掉 IMU 时必须按
    427 ms 时间方案退出，不能卡死。
-8. **边缘判据采集**：不运动电机，分左/右接近场地边缘，记录可重现 mask 后再启用
-   `BATTLE_LEFT_DANGER_*` / `BATTLE_RIGHT_DANGER_*`。
+8. **边缘方向复核**：不运动电机，分左/右接近场地边缘，确认左侧腾空对应 IN5 位消失、
+   右侧腾空对应 IN4 位消失。
 9. **巡台与退避**：低速验证左危险→后退→右转、右危险→后退→左转，然后才启用直行纠偏。
 10. **掉台/重新登台**：最后单独采集掉台 mask，确认不与 `0xBE` 启动混淆后，再配置
     `BATTLE_RECLIMB_*` 并验证 `RECLIMB`。

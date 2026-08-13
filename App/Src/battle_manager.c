@@ -8,6 +8,7 @@
 #include "main.h"
 #include "motor_driver.h"
 #include "sensor_driver.h"
+#include "sensor_layout.h"
 
 BattleDebugState_t g_battle_debug;
 
@@ -141,6 +142,8 @@ static void Battle_EnterState(BattleState_t state, uint32_t now_ms)
     ++g_battle_debug.climb_attempt_count;
     s_climb_attempt_start_tick_ms = now_ms;
     s_climb_command_speed = 0U;
+    BattleSensors_BeginClimbAttempt();
+    g_battle_debug.climb_ground_armed = false;
   }
   else if (state == BATTLE_STATE_CLIMB_DECEL)
   {
@@ -200,6 +203,11 @@ static void Battle_UpdateDebugInputs(uint32_t now_ms)
   const HeadingHoldState_t heading = HeadingHold_GetState();
 
   g_battle_debug.stable_sensor_mask = sensors.stable_detected_mask;
+  g_battle_debug.front_left_ground =
+    (sensors.stable_detected_mask & SENSOR_MASK_FRONT_LEFT_45) != 0U;
+  g_battle_debug.front_right_ground =
+    (sensors.stable_detected_mask & SENSOR_MASK_FRONT_RIGHT_45) != 0U;
+  g_battle_debug.climb_ground_armed = Battle_IsClimbGroundArmed();
   g_battle_debug.imu_valid = imu.valid;
   g_battle_debug.yaw_deg = imu.yaw_deg;
   g_battle_debug.yaw_rate_dps = imu.yaw_rate_dps;

@@ -125,3 +125,18 @@ Keil Watch 中展开 `g_debug_demo_state.pi_link`：
 - `TARGET_INFO` 帧、CRC、USART3 DMA 与 Pi 超时语义均未改变；Pi 状态目前仅被观察，不控制电机。
 - Keil ARMCC 5.06u7 的默认配置和 SENSOR_COVER + heading hold 开启配置均为
   `0 Error(s), 0 Warning(s)`。现场调参、风险项和首次测试顺序见 `docs/BATTLE_FSM_FIELD_TEST.md`。
+
+## 2026-08-13：修正 IN4/IN5 登台与贴地边缘逻辑
+
+- 对比旧 F407 `left_bian/right_bian` 逻辑并结合 G474 已确认映射：IN4=`0x08` 为前右贴地，
+  IN5=`0x10` 为前左贴地；稳定 mask 位 1 表示检测到地面。
+- 每次登台尝试先等待 `stable_detected_mask & 0x18 == 0x18` 解锁，再以 IN4/IN5 任一位消失
+  作为从贴地到腾空的登台完成事件，避免上电悬空或断线直接误判成功。
+- 巡台恢复旧工程方向语义：IN5 腾空触发左侧危险、后退后右转；IN4 腾空触发右侧危险、
+  后退后左转。两侧均腾空时沿用 `BATTLE_ESCAPE_BOTH_TURN_LEFT`。
+- Keil Watch 增加 `front_left_ground`、`front_right_ground`、`climb_ground_armed`。
+- 旧 F407 用独立 ADC 条件判断掉台重登；该硬件在 G474 尚未映射，所以 `BATTLE_RECLIMB_*`
+  保持关闭，不将 IN4/IN5 的边缘状态误当作掉台重登条件。
+- 默认 Keil target 已用 ARMCC 5.06u7 全量构建：Code=17716，`0 Error(s), 0 Warning(s)`；
+  另以 `0x00 -> 0x08 -> 0x18 -> 0x08`、重试复位后 `0x00 -> 0x18 -> 0x10` 及四种巡台
+  组合执行主机断言测试，全部通过。本次仅修正与编译，尚未重新烧录。
