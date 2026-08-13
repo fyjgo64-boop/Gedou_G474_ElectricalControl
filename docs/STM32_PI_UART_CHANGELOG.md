@@ -113,3 +113,15 @@ Keil Watch 中展开 `g_debug_demo_state.pi_link`：
 完整启动和实测值见 `docs/STARTUP_AND_HARDWARE_ACCEPTANCE.md`。CMSIS-DAP 在 STM32 运行 3 秒时
 确认 Pi→STM32 已接收 150 个合法目标帧、HWT101 已接收 300 个合法帧、光电 mask 为 `0x38`，
 协议和传感器错误计数均为 0；四路电机 PWM 保持 1500 µs 中位，本次未触发运动。
+
+## 2026-08-13：比赛登台/巡台 FSM
+
+- 新增 `battle_manager`：在 App 层实现按键/六路遮挡启动、倒车登台、失败重试、转身、巡台、
+  危险退避、重新登台入口与故障停车，全部使用 tick 驱动的非阻塞状态。
+- 新增 `battle_sensors`：所有场地语义只使用 `stable_detected_mask` 并集中封装；未经场地实测的
+  登台/边缘/掉台 mask 默认为 0，不臆测映射。
+- 新增 `heading_hold`：只用于巡台直行的可选短时航向 PD 辅助，默认关闭，IMU 无效时旁路。
+- 旧 `debug_demo` 电机拥有权默认关闭；保留输入观察，避免与比赛 FSM 竞态。
+- `TARGET_INFO` 帧、CRC、USART3 DMA 与 Pi 超时语义均未改变；Pi 状态目前仅被观察，不控制电机。
+- Keil ARMCC 5.06u7 的默认配置和 SENSOR_COVER + heading hold 开启配置均为
+  `0 Error(s), 0 Warning(s)`。现场调参、风险项和首次测试顺序见 `docs/BATTLE_FSM_FIELD_TEST.md`。

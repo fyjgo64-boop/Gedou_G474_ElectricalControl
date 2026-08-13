@@ -14,8 +14,6 @@ static bool s_key_candidate_pressed;
 static bool s_key_press_seen;
 static uint32_t s_key_candidate_since_ms;
 
-#define DEBUG_SCURVE_Q16_ONE 65536UL
-
 static void DebugDemo_UpdateInputs(void)
 {
   const SensorSnapshot_t sensors = Sensor_GetSnapshot();
@@ -72,6 +70,9 @@ static void DebugDemo_UpdateKey(uint32_t now_ms)
     ++g_debug_demo_state.key_start_count;
   }
 }
+
+#if (DEBUG_FORWARD_DEMO_ENABLE != 0U)
+#define DEBUG_SCURVE_Q16_ONE 65536UL
 
 static uint32_t DebugDemo_GetSCurveQ16(uint32_t ramp_elapsed_ms)
 {
@@ -152,6 +153,7 @@ static void DebugDemo_StopForward(void)
   g_debug_demo_state.forward_phase = DEBUG_FORWARD_IDLE;
   g_debug_demo_state.forward_delta_us = 0U;
 }
+#endif
 
 void DebugDemo_Init(uint32_t now_ms)
 {
@@ -169,6 +171,13 @@ void DebugDemo_Init(uint32_t now_ms)
 
 void DebugDemo_Process(uint32_t now_ms)
 {
+#if (DEBUG_FORWARD_DEMO_ENABLE == 0U)
+  DebugDemo_UpdateInputs();
+  DebugDemo_UpdateKey(now_ms);
+  g_forward_demo_request = 0U;
+  g_debug_demo_state.key_start_pending = false;
+  return;
+#else
   bool watch_request;
 
   DebugDemo_UpdateInputs();
@@ -222,4 +231,5 @@ void DebugDemo_Process(uint32_t now_ms)
     DebugDemo_StopForward();
     ++g_debug_demo_state.forward_rejected_count;
   }
+#endif
 }

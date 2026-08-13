@@ -10,7 +10,7 @@
 - 数字输入：PA5、PA6、PB0、PB1、PB12~PB15，内部上拉、低电平有效。
 - USART3：PB10/PB11，115200 8N1，DMA1 Channel 1 RX + IDLE。
 - USART3 现用于 Raspberry Pi 5 通信：Pi GPIO14 TX→PB11 RX、Pi GPIO15 RX←PB10 TX，并共地；
-  原视觉 7 字节帧保持兼容，同时增加 CRC 心跳链路。详见
+  正式比赛链路使用单向 12 字节 `TARGET_INFO` 帧，原视觉 7 字节解析仅保留兼容。详见
   [`docs/STM32_PI_UART_CHANGELOG.md`](docs/STM32_PI_UART_CHANGELOG.md)。
 - UART4：PC10/PC11，115200 8N1，DMA1 Channel 2 RX + IDLE；实机已确认 HWT101 使用 115200，并按官方 11 字节 TTL 协议解析 Roll/Pitch/Yaw 与三轴角速度。
 - SWD：PA13/PA14 保留。
@@ -34,28 +34,32 @@
 
 组合遮挡实测：前方两直管=`0x24`，前方两只水平俯角45°=`0x18`，后方两只=`0x41`。代码分别解析为 `FRONT_STRAIGHT_PAIR`、`FRONT_45_PAIR` 和 `REAR_PAIR`。
 
-## Keil 实时调试例程
+## 比赛控制与 Keil 观察
 
-`debug_demo.c/.h` 只保留三类调试内容：8 路光电管、HWT101 姿态和整车前进。Keil Watch 中展开 `g_debug_demo_state` 即可同时查看：
+`battle_manager` 是当前唯一比赛运动业务层，默认使用 PB6 按下后松开启动，随后执行非阻塞的
+倒车登台、转身、巡台和危险退避状态机。`debug_demo` 仍保留输入观察，但其旧前进电机例程默认编译关闭，
+避免与比赛状态机同时抢占电机。
+
+Keil Watch 已加入全局 `g_battle_debug`，展开后可查看当前状态/阶段、启动条件计时、稳定传感器掩码、
+登台次数、HWT101、直行纠偏、当前运动指令和 Pi 目标状态。详细调参和首次场测步骤见
+[`docs/BATTLE_FSM_FIELD_TEST.md`](docs/BATTLE_FSM_FIELD_TEST.md)。
+
+`g_debug_demo_state` 仍可用于查看：
 
 - `raw_mask`、`stable_mask` 和 `detected[0..7]`，其中数组下标 0~7 分别对应 IN1~IN8；
 - `imu.roll_deg/pitch_deg/yaw_deg`、三轴角速度、有效标志和更新时间；
 - HWT101 有效帧、校验错误、DMA 环形缓冲溢出计数；
-- PB6 KEY 的原始/去抖状态、按下次数、启动次数，以及前进例程运行状态。
+- PB6 KEY 的原始/去抖状态和按下计数（不再拥有电机控制权）。
 
-也可以在 Keil Watch 中将 `g_forward_demo_request` 写为 `1`，触发与 PB6 完全相同的一次前进
-例程；请求被消费后变量自动清零。
-
-PB6 KEY 使用内部上拉，插座另一端接 GND：松开为高、按下为低。按键稳定按下 20 ms，再稳定松开 20 ms 后触发一次前进；长按不会重复触发。如果按下—松开发生在上电 2 s 电机安全等待期间，启动请求会保留到电机就绪。
-
-电机顺序为 M1=右前、M2=右后、M3=左前、M4=左后。左右电机因镜像安装，整车前进矩阵为 `+,+,-,-`。触发后的 2 s 动作分为 500 ms 五次平滑 S 曲线加速、1000 ms 匀速和 500 ms S 曲线减速；PWM 从四路 `1500 us` 平滑过渡到 `1575/1575/1425/1425 us`，再平滑回到 `1500 us`。上电默认不运行且不循环。
+PB6 KEY 使用内部上拉，插座另一端接 GND：松开为高、按下为低。进入 `WAIT_START` 后的一次稳定
+“按下—松开”会启动比赛 FSM；若按键在进入 `WAIT_START` 时仍被按住，随后的稳定松开也会触发。
 
 ## 目录
 
 ```text
 Core/        CubeMX 生成的启动与独立外设初始化代码
 Drivers/     STM32CubeG4 V1.6.3 HAL/CMSIS
-App/         电机、传感器空间解析、视觉协议、HWT101 接收与解析
+App/         已验证底层驱动、比赛 FSM、集中传感器判据、可选直行纠偏与 Pi 目标观察
 docs/        从 2026-08-13 起的 Pi 5 ↔ STM32 USART3 变更与验收记录
 MDK-ARM/     Keil MDK-ARM 工程
 Gedou_G474.ioc
@@ -63,7 +67,8 @@ Gedou_G474.ioc
 
 ## 构建
 
-Keil：打开 `MDK-ARM/Gedou_G474.uvprojx` 后 Build。当前工程已用本机 MDK 5.40 / ARM Compiler 5.06 完整编译通过。
+Keil：打开 `MDK-ARM/Gedou_G474.uvprojx` 后 Build。当前默认配置以及“遮挡启动 + 航向保持开启”备用配置均已用
+本机 MDK 5.40 / ARM Compiler 5.06 update 7 完整编译：`0 Error(s), 0 Warning(s)`。
 
 可选的 GCC 验证：安装 PlatformIO Core 后在工程根目录执行：
 

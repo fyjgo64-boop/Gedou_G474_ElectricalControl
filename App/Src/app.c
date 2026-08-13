@@ -1,5 +1,6 @@
 #include "app.h"
 
+#include "battle_manager.h"
 #include "hwt101.h"
 #include "debug_demo.h"
 #include "motor_driver.h"
@@ -30,10 +31,11 @@ void App_Init(void)
   {
     s_app_fault = true;
   }
+  BattleManager_Init(now_ms);
 
   if (s_app_fault)
   {
-    Chassis_Stop();
+    BattleManager_ForceFault(now_ms);
   }
 }
 
@@ -45,6 +47,14 @@ void App_Process(void)
   VisionUart_Process(now_ms);
   Hwt101_Process(now_ms);
   DebugDemo_Process(now_ms);
+  if (s_app_fault || Motor_HasFault())
+  {
+    BattleManager_ForceFault(now_ms);
+  }
+  else
+  {
+    BattleManager_Process(now_ms);
+  }
   Motor_Process(now_ms);
 
   if (s_app_fault || Motor_HasFault())

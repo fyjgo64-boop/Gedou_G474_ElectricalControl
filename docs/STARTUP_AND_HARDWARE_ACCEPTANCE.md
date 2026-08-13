@@ -1,4 +1,15 @@
-# STM32G474 与 Raspberry Pi 5 启动和验收说明
+# STM32G474 比赛固件使用、启动和验收说明
+
+## 当前烧录配置
+
+- 启动方式：`ROBOT_START_MODE_KEY`，PB6/KEY1 按下后松开启动。
+- 直行航向保持：`HEADING_HOLD_ENABLE=0`，第一次场测先用开环方向。
+- 登台成功、左/右边缘、掉台判据：均为 `0x00`，等待真实场地 mask 确认。
+- Pi `TARGET_INFO`：继续接收和观察，本版不直接控制电机。
+
+> **重要：**当前登台完成判据默认关闭。PB6 按下后松开，机器人会循环执行
+> “倒车登台约 3 s → 前进约 1 s 重试”。未完成场地 mask 标定前，必须先架空四轮，
+> 人员保持在总电源开关旁，不要直接在地面按 PB6。
 
 ## 接线
 
@@ -8,15 +19,39 @@
 - HWT101 TX → STM32 PC11（UART4_RX），HWT101 RX ← PC10（UART4_TX），115200 8N1。
 - 四路电机 PWM 为 TIM2 CH1..CH4：PA0、PA1、PA2、PA3。
 
-## STM32 启动
+## STM32 编译与烧录
 
 1. 使用 CMSIS-DAP 连接 STM32，打开 `MDK-ARM/Gedou_G474.uvprojx`。
-2. 编译并下载；本次验收使用 ARMCC 5.06u7，结果为 `0 Error(s), 0 Warning(s)`、`Verify OK`。
-3. 上电后四路 PWM 先保持 1500 µs 中位 2 秒；无动作请求时持续中位。
-4. 测试前进时，确保车轮离地或场地安全，再按下并松开 PB6；也可在 Keil Watch 将
-   `g_forward_demo_request` 写为 `1`。动作是 2 秒 S 曲线前进，默认不上电自启动。
-5. Keil Watch 推荐观察：`g_debug_demo_state`、`g_hwt101_state`、
-   `g_hwt101_valid_frame_count`、`g_sensor_snapshot`。
+2. 在 `App/Inc/app_config.h` 核对启动模式、场地 mask 和航向保持宏。
+3. 执行 Build；只有当结果为 `0 Error(s), 0 Warning(s)` 时才下载。
+4. 在 `Options for Target -> Debug` 中选择 CMSIS-DAP，在 `Utilities` 中启用同一调试器，
+   然后执行 Download。日志必须出现 `Programming Done` 和 `Verify OK`。
+5. 复位或重新上电后，四路 PWM 先保持 1500 µs 中位约 2 s，然后进入 `WAIT_START`。
+
+## 日常启动和停止
+
+1. 确认机械无卡滞、四轮方向已在架空状态确认，CMSIS-DAP 不在暂停 CPU。
+2. 给 STM32、电调、HWT101 和 Pi 上电；等待至少 2 s。
+3. Keil Watch 确认 `g_battle_debug.battle_state == BATTLE_STATE_WAIT_START`、
+   `start_triggered=false`、`command_forward=0`、`command_turn=0`。
+4. 启动 Pi 上的 ROS 2 串口节点（见下文），确认 `pi_frame_fresh` 周期变为 true。
+5. 正常 KEY 模式下，比赛发令后才按下 PB6，稳定松开后开始倒车登台 FSM。
+6. 紧急停止必须断开电机/整车总电源。软件 `FAULT` 和 250 ms watchdog 是辅助保护，
+   不代替物理断电。
+
+## Keil Watch 观察
+
+Watch 1 已加入 `g_battle_debug`，建议展开以下字段：
+
+- `battle_state`、`battle_phase`、`state_enter_tick`；
+- `start_mode`、`start_triggered`、`sensor_cover_condition`、`sensor_cover_elapsed_ms`；
+- `stable_sensor_mask`、`climb_attempt_count`、`climb_elapsed_ms`；
+- `imu_valid`、`yaw_deg`、`yaw_rate_dps`；
+- `command_forward`、`command_turn`；
+- `pi_frame_fresh`、`pi_target_valid`、`pi_target`、`pi_bearing_deg`、`pi_distance_mm`。
+
+还可以观察 `TIM2->CCR1..CCR4`：停止时应均为 1500。
+`g_forward_demo_request` 在当前比赛构建中已禁用，写 1 不会触发电机。
 
 ## Raspberry Pi 5 启动
 
@@ -55,8 +90,29 @@ docker exec computer-sensor-stm32-link bash -lc '
 - 电机：`Motor_InitSafe` 无 fault，四路 TIM2 CCR 均为 1500 µs，未收到运动请求；
   本次验收未让车轮转动。前进方向矩阵与此前台架验证保持 `+,+,-,-`。
 
+## 2026-08-13 比赛 FSM 固件烧录结果
+
+- 使用 ARMCC 5.06 update 7 对完整 Keil target 执行 Rebuild：
+  `0 Error(s), 0 Warning(s)`。
+- 程序大小：Code=17704，RO-data=668，RW-data=132，ZI-data=3940。
+- CMSIS-DAP 实际下载：`Erase Done` / `Programming Done` / `Verify OK`，
+  最终烧录时间 17:03:19。
+- 烧录的 AXF SHA-256：
+  `1A2B97A6A54FA15A447E150411E5E18BC4BFAC7AD7C8DCBA783CCA26B8ADCCF5`。
+- 烧录的 HEX SHA-256：
+  `1F7ED7328358DAEFECB24152B782BDB28FCE1C6A9A56884636F5B403DA89624C`。
+- 默认为 KEY 启动、heading hold 关闭、场地判据 mask 关闭。烧录后没有触发 PB6，
+  没有执行着地运动验收。
+- 本轮无界面 Keil Watch 自动脚本未按预期退出，所以未将本轮 RAM/CCR 自动读取记为通过；
+  已在退出调试会话后重新执行一次完整下载与 Verify，确保 MCU 恢复独立运行。
+
 ## 停止树莓派节点
 
 ```bash
 docker stop computer-sensor-stm32-link
 ```
+
+## 第一次场测
+
+严格按 `docs/BATTLE_FSM_FIELD_TEST.md` 的 J 节执行：电机架空→基本方向→地面低速直行→
+非接触启动→采集登台 mask→倒车登台→转身→采集边缘 mask→巡台→重新登台。

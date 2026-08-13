@@ -643,6 +643,21 @@
               <FilePath>../App/Src/app.c</FilePath>
             </File>
             <File>
+              <FileName>battle_manager.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/battle_manager.c</FilePath>
+            </File>
+            <File>
+              <FileName>battle_sensors.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/battle_sensors.c</FilePath>
+            </File>
+            <File>
+              <FileName>heading_hold.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../App/Src/heading_hold.c</FilePath>
+            </File>
+            <File>
               <FileName>motor_driver.c</FileName>
               <FileType>1</FileType>
               <FilePath>../App/Src/motor_driver.c</FilePath>
