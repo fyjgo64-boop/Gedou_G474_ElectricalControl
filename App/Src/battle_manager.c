@@ -11,6 +11,18 @@
 #include "sensor_layout.h"
 
 /*
+ * F4 与 G474 的 PWM 通道/电机装配不同，不能把旧工程 go/back 的枚举名称直接当作机械方向。
+ * 这里按最新整车反馈只标定登台业务：PLATFORM 是实际朝台沿，AWAY 是实际离开台沿。
+ */
+#if (CLIMB_PLATFORM_USE_GO != 0U)
+#define CLIMB_PLATFORM_MOTION  MOTION_GO
+#define CLIMB_AWAY_MOTION      MOTION_BACK
+#else
+#define CLIMB_PLATFORM_MOTION  MOTION_BACK
+#define CLIMB_AWAY_MOTION      MOTION_GO
+#endif
+
+/*
  * 格斗机器人比赛非阻塞有限状态机
  * --------------------------------------------------------------------------
  * 主流程：BOOT 安全中位 → WAIT_START → 车尾朝 6 cm 垂直台沿倒车登台 → 台上左转 180° → PATROL_FORWARD。
@@ -461,8 +473,8 @@ void BattleManager_Process(uint32_t now_ms)
       if (speed >= CLIMB_ACCEL_TARGET_SPEED)
       {
         speed = CLIMB_ACCEL_TARGET_SPEED;
-        /* F4 shangtai() 使用 run(back, i)：当前实车车尾朝台沿，必须倒车冲上台面。 */
-        if (!Battle_Command(MOTION_BACK, (uint8_t)speed, now_ms))
+        /* 按当前 G474 实车标定向台沿运动；机械效果仍是车尾先冲上台面。 */
+        if (!Battle_Command(CLIMB_PLATFORM_MOTION, (uint8_t)speed, now_ms))
         {
           Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
         }
@@ -473,7 +485,7 @@ void BattleManager_Process(uint32_t now_ms)
         }
         break;
       }
-      if (!Battle_Command(MOTION_BACK, (uint8_t)speed, now_ms))
+      if (!Battle_Command(CLIMB_PLATFORM_MOTION, (uint8_t)speed, now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -494,9 +506,11 @@ void BattleManager_Process(uint32_t now_ms)
                CLIMB_ATTEMPT_TIMEOUT_MS)
       {
         /* 未登台时短暂向前离开台沿，再重新建立完整传感器沿。 */
-        Battle_EnterState(BATTLE_STATE_CLIMB_RETRY_FORWARD, now_ms);
+        Battle_EnterState(BATTLE_STATE_CLIMB_RETRY_AWAY, now_ms);
       }
-      else if (!Battle_Command(MOTION_BACK, CLIMB_ACCEL_TARGET_SPEED, now_ms))
+      else if (!Battle_Command(CLIMB_PLATFORM_MOTION,
+                               CLIMB_ACCEL_TARGET_SPEED,
+                               now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -506,13 +520,15 @@ void BattleManager_Process(uint32_t now_ms)
       }
       break;
 
-    case BATTLE_STATE_CLIMB_RETRY_FORWARD:
-      /* F4 超时处理：向前离开垂直台沿 1 s，再从 0 重新倒车加速。 */
-      if (elapsed_ms >= CLIMB_RETRY_FORWARD_MS)
+    case BATTLE_STATE_CLIMB_RETRY_AWAY:
+      /* 超时后沿与登台相反的实际方向离开台沿 1 s，再从 0 重新加速。 */
+      if (elapsed_ms >= CLIMB_RETRY_AWAY_MS)
       {
         Battle_EnterState(BATTLE_STATE_CLIMB_ACCEL, now_ms);
       }
-      else if (!Battle_Command(MOTION_GO, CLIMB_RETRY_FORWARD_SPEED, now_ms))
+      else if (!Battle_Command(CLIMB_AWAY_MOTION,
+                               CLIMB_RETRY_AWAY_SPEED,
+                               now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -520,7 +536,7 @@ void BattleManager_Process(uint32_t now_ms)
 
     case BATTLE_STATE_CLIMB_DECEL:
     {
-      /* F4 在检测到登台沿后仍沿 BACK 方向平滑减速，避免突然中位造成滑落。 */
+      /* 检测到登台沿后仍沿实际朝台方向平滑减速，避免突然中位造成滑落。 */
       const uint32_t reduction = (elapsed_ms / CLIMB_DECEL_STEP_MS) *
         CLIMB_DECEL_STEP_SPEED;
       uint32_t speed;
@@ -535,7 +551,7 @@ void BattleManager_Process(uint32_t now_ms)
       speed = (reduction >= (uint32_t)(s_climb_decel_start_speed -
         CLIMB_DECEL_END_SPEED)) ? CLIMB_DECEL_END_SPEED :
         ((uint32_t)s_climb_decel_start_speed - reduction);
-      if (!Battle_Command(MOTION_BACK, (uint8_t)speed, now_ms))
+      if (!Battle_Command(CLIMB_PLATFORM_MOTION, (uint8_t)speed, now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }

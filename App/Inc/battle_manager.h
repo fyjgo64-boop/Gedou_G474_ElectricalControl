@@ -14,7 +14,7 @@ typedef enum
   /* 车尾朝 6 cm 垂直台沿倒车登台：阶梯加速、恒速检测、失败前移、减速和稳定。 */
   BATTLE_STATE_CLIMB_ACCEL,
   BATTLE_STATE_CLIMB_RUN,
-  BATTLE_STATE_CLIMB_RETRY_FORWARD,
+  BATTLE_STATE_CLIMB_RETRY_AWAY,
   BATTLE_STATE_CLIMB_DECEL,
   BATTLE_STATE_CLIMB_SETTLE,
   /* 倒车登台后原地左转约 180°，使车头重新朝向台内。 */

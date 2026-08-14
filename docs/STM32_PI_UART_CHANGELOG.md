@@ -193,7 +193,7 @@ Keil Watch 中展开 `g_debug_demo_state.pi_link`：
   `966F90DFC97C2A84DCC3A8C9B0D7219F88A50E9394DE0BD42E1786CD5F9FF373`，与注释前正式固件
   完全一致，因此本轮无需重新烧录。
 
-## 2026-08-15：按 F4 原工程恢复车尾朝擂台的倒车登台与台上转身
+## 2026-08-15：按 F4 原工程恢复车尾朝擂台的倒车登台与台上转身（动作枚举随后按实车反馈修正）
 
 - 用户进一步确认真实场景不是坡台：比赛平台是高 6 cm、无坡面的长方体，机器人启动时车尾
   朝向垂直台沿，需要倒车冲上平台后再在台面转 180°。
@@ -216,3 +216,21 @@ Keil Watch 中展开 `g_debug_demo_state.pi_link`：
   文档由人员守着总电源验证。
 - 本次 AXF SHA-256：`564AC6B8332242A69D396BC00D99072281A7010CABCB42D53C7F014CC30F23B2`；
   HEX SHA-256：`F79E63BFA7EC856638DEA640F2F99F066E1ACC26EB8D4445F05506D013DECC8F`。
+
+## 2026-08-15：按最新实车反馈修正 G474 登台业务方向
+
+- 烧录后实车反馈“登台方向反了”。这证明不能把 F4 `run(back)` 的枚举名称直接等同于 G474
+  的 `MOTION_BACK`：两代工程的 PWM 通道顺序和电机装配映射不同。
+- 保留曾用于 G474 前进例程的全局电机矩阵，避免未经复测同时反转巡台、推目标和边缘退避；新增
+  `CLIMB_PLATFORM_USE_GO` 作为登台业务的独立方向标定。
+- 当前 `CLIMB_PLATFORM_USE_GO=1U`：登台加速、恒速和减速统一使用 `MOTION_GO`，其机械目标仍是
+  车尾朝台沿、倒着冲上 6 cm 平台；3 s 失败退离自动使用相反的 `MOTION_BACK`。
+- 重试状态改名为与枚举无关的 `BATTLE_STATE_CLIMB_RETRY_AWAY`，避免再次把“前/后”代码名称误当
+  作未经实车确认的机械方向。
+- 隔离 ARMCC 5.06 update 7 全量 Rebuild：Code=18184、RO-data=668、RW-data=136、
+  ZI-data=3976，`0 Error(s), 0 Warning(s)`；8 项静态断言确认三个登台阶段均使用朝台宏、重试
+  使用反向宏，停车后仍进入左转 427 ms。
+- 第一次 CMSIS-DAP 下载因瞬时 `Target DLL has been cancelled` 未写入；确认隐藏进程已退出后重试，
+  正式结果为 `Erase Done / Programming Done / Verify OK`（02:42:48）。没有按 PB6，未触发运动。
+- 修正版 AXF SHA-256：`F9D99A30AA195EB1979ED4385066FE1E92C51D2475DD08BDF9C64C82D94A4624`；
+  HEX SHA-256：`901666B158A4B7DA9012BAD10FF16DBE99527208D600494368D7D063B027D127`。

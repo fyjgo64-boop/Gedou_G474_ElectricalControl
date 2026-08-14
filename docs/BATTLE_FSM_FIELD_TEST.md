@@ -50,17 +50,19 @@ docs/
 
 ```text
 WAIT_START
-  -> CLIMB_ACCEL          倒车 0, 4, ... 56，每 50 ms 增加 4
-  -> CLIMB_RUN            保持倒车 56，等待登台沿完成
-  -> CLIMB_RETRY_FORWARD  3 s 未完成则向前 15，持续 1 s 后重试
-  -> CLIMB_DECEL          检测完成后继续倒车 56 -> 20，每 40 ms 减少 4
+  -> CLIMB_ACCEL          朝台沿 0, 4, ... 56，每 50 ms 增加 4
+  -> CLIMB_RUN            保持朝台沿 56，等待登台沿完成
+  -> CLIMB_RETRY_AWAY     3 s 未完成则反向离台 15，持续 1 s 后重试
+  -> CLIMB_DECEL          检测完成后继续朝台沿 56 -> 20，每 40 ms 减少 4
   -> CLIMB_SETTLE         中位 100 ms
   -> CLIMB_TURN_AROUND    台面左转 30，默认定时 427 ms，完成约 180°
   -> PATROL_FORWARD
 ```
 
-场地中间是高 6 cm、无坡面的长方体平台；实车启动时车尾朝向垂直台沿。当前配置因此使用
-`MOTION_BACK` 冲上平台，并设置 `CLIMB_TURN_AROUND_ENABLE=1U`。为严格复现 F4 已使用的
+场地中间是高 6 cm、无坡面的长方体平台；实车启动时车尾朝向垂直台沿。根据最新实车方向反馈，
+当前 G474 的登台业务设置 `CLIMB_PLATFORM_USE_GO=1U`：`MOTION_GO` 对应实际朝台沿、车尾先上台，
+退离动作自动取相反的 `MOTION_BACK`。该独立映射不改动巡台/推目标的全局动作定义。另设置
+`CLIMB_TURN_AROUND_ENABLE=1U`。为严格复现 F4 已使用的
 `turn_back()`，`CLIMB_TURN_USE_IMU=0U`，默认按左转 speed 30 / 427 ms 完成约 180°；只有完成
 转向与标定验证后才可改用 IMU 闭环。业务 FSM 不含 `HAL_Delay` 或阻塞式等待。
 
@@ -70,7 +72,7 @@ WAIT_START
 |---|---:|
 | 倒车冲台加速 | 0..56，+4/50 ms |
 | 单次登台 timeout | 3000 ms |
-| 失败后向前离开台沿 | speed 15 / 1000 ms |
+| 失败后反向离开台沿 | speed 15 / 1000 ms |
 | 检测完成后继续倒车减速 | 56..20，-4/40 ms |
 | 减速后稳定 | 100 ms |
 | 台面 180° 转身 | 左转 speed 30 / 427 ms，默认开启 |
@@ -136,8 +138,9 @@ Pi 连续确认稳定后才前进推进。`TARGET_AVOID`/`TARGET_OBSTACLE` 会�
 ## J. 第一次上场测试顺序
 
 1. **电机架空**：断电后架起四轮，再上电；确认 2 s 内 CCR1..4 均为 1500，不按键时不动。
-2. **基本方向**：架空使用 KEY 模式，一人随时断电；核对开局倒车时 M1..M4 与前进矩阵
-   `{+,+,-,-}` 完全相反，并确认 watchdog 停止有效。
+2. **基本方向**：架空使用 KEY 模式，一人随时断电；当前 `CLIMB_PLATFORM_USE_GO=1U`，核对
+   `MOTION_GO` 的四轮输出确实让车尾朝台沿运动，并确认 watchdog 停止有效。不要再仅凭枚举名
+   推断车体方向。
 3. **地面低速直行**：先保持 `HEADING_HOLD_ENABLE=0`，单独确认 speed 20 的方向和静态 trim 需求。
 4. **非接触启动**：仍架空，切换 SENSOR_COVER；逐路观察 `stable_sensor_mask`，确认
    `0xBE` 关系、持续计时及只触发一次。发令前不要遮挡六路。

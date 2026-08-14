@@ -70,13 +70,18 @@
 #define START_SENSOR_HOLD_MS                  100U
 
 /* ============================== 倒车冲上 6 cm 擂台 ============================== */
-/* 实车车尾朝向无坡面的垂直台沿：登台使用 BACK；失败后短暂 GO 前移离开台沿再重试。 */
+/*
+ * 实车车尾朝向无坡面的垂直台沿。最新整车反馈确认：当前 G474 装配中，朝台沿的实际动作对应
+ * MOTION_GO，而不是由 F4 符号名直接推断出的 MOTION_BACK。只在登台业务层反转，避免影响
+ * 已有巡台、推目标和边缘退避方向；0 表示使用相反映射。
+ */
+#define CLIMB_PLATFORM_USE_GO                    1U
 #define CLIMB_ACCEL_TARGET_SPEED               56U
 #define CLIMB_ACCEL_STEP_SPEED                  4U
 #define CLIMB_ACCEL_STEP_MS                    50U
 #define CLIMB_ATTEMPT_TIMEOUT_MS             3000U
-#define CLIMB_RETRY_FORWARD_SPEED              15U
-#define CLIMB_RETRY_FORWARD_MS               1000U
+#define CLIMB_RETRY_AWAY_SPEED                 15U
+#define CLIMB_RETRY_AWAY_MS                  1000U
 #define CLIMB_DECEL_END_SPEED                  20U
 #define CLIMB_DECEL_STEP_SPEED                  4U
 #define CLIMB_DECEL_STEP_MS                    40U
@@ -162,6 +167,10 @@
 #if ((CLIMB_TURN_AROUND_ENABLE != 0U) && \
      (CLIMB_TURN_AROUND_ENABLE != 1U))
 #error "CLIMB_TURN_AROUND_ENABLE must be 0 or 1"
+#endif
+
+#if ((CLIMB_PLATFORM_USE_GO != 0U) && (CLIMB_PLATFORM_USE_GO != 1U))
+#error "CLIMB_PLATFORM_USE_GO must be 0 or 1"
 #endif
 
 #if ((CLIMB_TURN_USE_IMU != 0U) && (CLIMB_TURN_USE_IMU != 1U))
