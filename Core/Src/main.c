@@ -2,7 +2,7 @@
 /**
   ******************************************************************************
   * @file           : main.c
-  * @brief          : Main program body
+  * @brief          : STM32G474 格斗机器人主入口
   ******************************************************************************
   * @attention
   *
@@ -57,7 +57,10 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+/*
+ * CubeMX 负责生成 HAL 时钟和外设初始化；业务逻辑全部位于 App/。
+ * main() 不放置阻塞任务，确保 UART DMA、1 ms 传感器扫描和 250 ms 电机看门狗及时运行。
+ */
 /* USER CODE END 0 */
 
 /**
@@ -94,6 +97,7 @@ int main(void)
   MX_USART3_UART_Init();
   MX_UART4_Init();
   /* USER CODE BEGIN 2 */
+  /* 所有 HAL 外设就绪后再初始化业务层；失败时 App 内部会锁存 FAULT 并保持四轮中位。 */
   App_Init();
   /* USER CODE END 2 */
 
@@ -101,6 +105,7 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    /* 非阻塞超级循环：各模块使用 HAL_GetTick() 自行限频。 */
     App_Process();
     /* USER CODE END WHILE */
 
@@ -165,7 +170,10 @@ void SystemClock_Config(void)
 void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
-  /* User can add his own implementation to report the HAL error return state */
+  /*
+   * HAL/时钟/外设初始化出现不可恢复错误时关闭全局中断并停在此处。
+   * TIM2 PWM 在进入 App_Init() 前尚未启动；若运行期进入业务故障，则由 App/Battle 层停车。
+   */
   __disable_irq();
   while (1)
   {

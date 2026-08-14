@@ -8,12 +8,21 @@
 #define VISION_TYPE_PRECISE 0x01U
 #define VISION_TYPE_ROUGH   0x02U
 
+/*
+ * USART3 协议解析
+ * --------------------------------------------------------------------------
+ * 同一串口保留两种协议：
+ * 1. 旧 0xBB 固定 7 字节视觉帧，只为兼容历史工具；
+ * 2. 正式 A5 5A 10 固定 12 字节 TARGET_INFO，由树莓派融合节点以 50 Hz 发送。
+ * 两种协议都按字节流组帧，不依赖 DMA 回调恰好落在帧边界。
+ */
 static VisionState_t s_state;
 static uint8_t s_frame[VISION_FRAME_SIZE];
 static uint8_t s_frame_index;
 
 static void VisionProtocol_ParseFrame(uint32_t now_ms)
 {
+  /* 旧帧无 CRC，只接受已知帧头和精确/粗略两种类型。 */
   if ((s_frame[0] != VISION_FRAME_HEADER) ||
       ((s_frame[1] != VISION_TYPE_PRECISE) && (s_frame[1] != VISION_TYPE_ROUGH)))
   {
@@ -23,6 +32,7 @@ static void VisionProtocol_ParseFrame(uint32_t now_ms)
 
   if (s_frame[1] == VISION_TYPE_PRECISE)
   {
+    /* 精确帧：符号与误差分字节传输；FF FF 表示未找到正确目标。 */
     s_state.x_sign = s_frame[2];
     s_state.x_error = s_frame[3];
     s_state.y_sign = s_frame[4];
@@ -34,6 +44,7 @@ static void VisionProtocol_ParseFrame(uint32_t now_ms)
   }
   else
   {
+    /* 粗略方向只允许 1..8，0xFF 表示无方向。 */
     const uint8_t direction = s_frame[2];
     if ((direction != 0xFFU) && ((direction < 1U) || (direction > 8U)))
     {
@@ -69,6 +80,7 @@ void VisionProtocol_Feed(const uint8_t *data, size_t length, uint32_t now_ms)
     const uint8_t byte = data[index];
     if ((s_frame_index == 0U) && (byte != VISION_FRAME_HEADER))
     {
+      /* 未处于组帧状态时丢弃所有非 0xBB 字节。 */
       continue;
     }
     s_frame[s_frame_index++] = byte;
@@ -95,6 +107,13 @@ VisionState_t VisionProtocol_GetState(void)
 #define PI_TARGET_FLAG_STABLE    0x08U
 #define PI_TARGET_FLAGS_MASK     0x0FU
 
+/*
+ * 12 字节 TARGET_INFO 帧（全部整数均按小端序）：
+ * [0] A5, [1] 5A, [2] 10, [3] sequence, [4] target,
+ * [5..6] bearing_deg(int16，左正右负), [7..8] distance_mm(uint16),
+ * [9] confidence(0..100), [10] flags, [11] CRC-8/SMBUS。
+ * CRC 覆盖字节 0..10，poly=0x07、init=0x00、无反射、无异或输出。
+ */
 static PiTargetState_t s_pi_target_state;
 static uint8_t s_pi_target_frame[PI_TARGET_FRAME_SIZE];
 static uint8_t s_pi_target_frame_index;
@@ -109,6 +128,7 @@ static uint8_t PiTargetProtocol_Crc8(const uint8_t *data, size_t length)
   for (index = 0U; index < length; ++index)
   {
     uint8_t bit;
+    /* CRC-8/SMBUS 逐字节、逐最高位计算，便于与 Pi 固定测试向量一致。 */
     crc ^= data[index];
     for (bit = 0U; bit < 8U; ++bit)
     {
@@ -121,6 +141,7 @@ static uint8_t PiTargetProtocol_Crc8(const uint8_t *data, size_t length)
 
 static void PiTargetProtocol_ParseFrame(uint32_t now_ms)
 {
+  /* 显式移位读取小端字段，避免结构体对齐、编译器 packing 和 CPU 类型大小差异。 */
   const uint8_t sequence = s_pi_target_frame[3];
   const uint8_t target = s_pi_target_frame[4];
   const int16_t bearing = (int16_t)((uint16_t)s_pi_target_frame[5] |
@@ -130,12 +151,14 @@ static void PiTargetProtocol_ParseFrame(uint32_t now_ms)
   const uint8_t confidence = s_pi_target_frame[9];
   const uint8_t flags = s_pi_target_frame[10];
 
+  /* 先验 CRC；CRC 错误帧绝不更新目标、序号或最后接收 tick。 */
   if (s_pi_target_frame[11] !=
       PiTargetProtocol_Crc8(s_pi_target_frame, PI_TARGET_CRC_DATA_SIZE))
   {
     ++s_pi_target_state.crc_error_count;
     return;
   }
+  /* 再验语义范围和保留位，阻止合法 CRC 包裹的非法控制量进入状态机。 */
   if ((s_pi_target_frame[2] != PI_TARGET_TYPE_INFO) ||
       (target > (uint8_t)PI_TARGET_OBSTACLE) ||
       (confidence > 100U) || ((flags & (uint8_t)~PI_TARGET_FLAGS_MASK) != 0U) ||
@@ -149,6 +172,7 @@ static void PiTargetProtocol_ParseFrame(uint32_t now_ms)
   if (s_pi_target_has_sequence &&
       (sequence != (uint8_t)(s_pi_target_state.last_sequence + 1U)))
   {
+    /* 序号为 uint8 自然回绕；间隙只做诊断，不拒绝当前完整合法帧。 */
     ++s_pi_target_state.sequence_gap_count;
   }
   s_pi_target_has_sequence = true;
@@ -189,6 +213,7 @@ void PiTargetProtocol_Feed(const uint8_t *data, size_t length, uint32_t now_ms)
     const uint8_t byte = data[index];
     if (s_pi_target_frame_index == 0U)
     {
+      /* 空闲态只接受第一个帧头 A5。 */
       if (byte == PI_TARGET_HEADER_0)
       {
         s_pi_target_frame[0] = byte;
@@ -200,6 +225,7 @@ void PiTargetProtocol_Feed(const uint8_t *data, size_t length, uint32_t now_ms)
 
     if (s_pi_target_frame_index == 1U)
     {
+      /* 第二字节不是 5A 时重新同步；连续 A5 保留为新的帧头候选。 */
       if (byte == PI_TARGET_HEADER_1)
       {
         s_pi_target_frame[1] = byte;
@@ -221,6 +247,7 @@ void PiTargetProtocol_Feed(const uint8_t *data, size_t length, uint32_t now_ms)
     if (s_pi_target_frame_index == PI_TARGET_FRAME_SIZE)
     {
       PiTargetProtocol_ParseFrame(now_ms);
+      /* 完整帧末字节若恰好是 A5，可直接作为下一帧候选，缩短重新同步时间。 */
       s_pi_target_frame_index = (byte == PI_TARGET_HEADER_0) ? 1U : 0U;
       s_pi_target_candidate = (s_pi_target_frame_index == 1U);
       if (s_pi_target_frame_index == 1U)
@@ -237,6 +264,7 @@ void PiTargetProtocol_Process(uint32_t now_ms)
       ((uint32_t)(now_ms - s_pi_target_state.last_rx_tick_ms) >
        PI_TARGET_TIMEOUT_MS))
   {
+    /* 超时只撤销“新鲜/有效”，保留最后测量和错误计数供现场诊断。 */
     s_pi_target_state.frame_fresh = false;
     s_pi_target_state.target_valid = false;
   }

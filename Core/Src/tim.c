@@ -2,8 +2,7 @@
 /**
   ******************************************************************************
   * @file    tim.c
-  * @brief   This file provides code for the configuration
-  *          of the TIM instances.
+  * @brief   TIM2 四路电机 PWM 硬件配置
   ******************************************************************************
   * @attention
   *
@@ -21,7 +20,11 @@
 #include "tim.h"
 
 /* USER CODE BEGIN 0 */
-
+/*
+ * TIM2 输入时钟 170 MHz，PSC=169 后为 1 MHz（1 tick=1 us）；
+ * ARR=19999 形成 20 ms/50 Hz 周期。CH1..CH4 初值均为 1500 us 安全中位，
+ * 分别输出到 PA0..PA3，对应 M1..M4。
+ */
 /* USER CODE END 0 */
 
 TIM_HandleTypeDef htim2;
@@ -38,7 +41,7 @@ void MX_TIM2_Init(void)
   TIM_OC_InitTypeDef sConfigOC = {0};
 
   /* USER CODE BEGIN TIM2_Init 1 */
-
+  /* Motor_InitSafe() 会在运行时再次核对 PSC、ARR 和实际定时器时钟。 */
   /* USER CODE END TIM2_Init 1 */
   htim2.Instance = TIM2;
   htim2.Init.Prescaler = 169;

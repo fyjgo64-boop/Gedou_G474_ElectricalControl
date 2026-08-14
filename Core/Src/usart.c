@@ -2,8 +2,7 @@
 /**
   ******************************************************************************
   * @file    usart.c
-  * @brief   This file provides code for the configuration
-  *          of the USART instances.
+  * @brief   UART4(HWT101) 与 USART3(树莓派)硬件配置
   ******************************************************************************
   * @attention
   *
@@ -21,7 +20,12 @@
 #include "usart.h"
 
 /* USER CODE BEGIN 0 */
-
+/*
+ * UART4：PC10 TX / PC11 RX，连接 HWT101，115200 8N1，DMA1 Channel2 RX。
+ * USART3：PB10 TX / PB11 RX，连接 Raspberry Pi 5 GPIO15/14，115200 8N1，
+ *         DMA1 Channel1 RX；当前正式比赛协议只要求 Pi GPIO14 → PB11。
+ * 两路 DMA 均为 NORMAL 模式，由 App 层 ReceiveToIdle 回调在每次事件后重新启动。
+ */
 /* USER CODE END 0 */
 
 UART_HandleTypeDef huart4;
@@ -38,7 +42,7 @@ void MX_UART4_Init(void)
   /* USER CODE END UART4_Init 0 */
 
   /* USER CODE BEGIN UART4_Init 1 */
-
+  /* HWT101 协议按字节发送，无硬件流控、无校验位。 */
   /* USER CODE END UART4_Init 1 */
   huart4.Instance = UART4;
   huart4.Init.BaudRate = 115200;
@@ -82,7 +86,7 @@ void MX_USART3_UART_Init(void)
   /* USER CODE END USART3_Init 0 */
 
   /* USER CODE BEGIN USART3_Init 1 */
-
+  /* TARGET_INFO 为显式 CRC 帧，串口本身使用 8N1，无硬件流控。 */
   /* USER CODE END USART3_Init 1 */
   huart3.Instance = USART3;
   huart3.Init.BaudRate = 115200;
@@ -125,7 +129,7 @@ void HAL_UART_MspInit(UART_HandleTypeDef* uartHandle)
   if(uartHandle->Instance==UART4)
   {
   /* USER CODE BEGIN UART4_MspInit 0 */
-
+  /* UART4 RX DMA 优先级低于 USART3，比赛目标链路优先。 */
   /* USER CODE END UART4_MspInit 0 */
 
   /** Initializes the peripherals clocks
@@ -180,7 +184,7 @@ void HAL_UART_MspInit(UART_HandleTypeDef* uartHandle)
   else if(uartHandle->Instance==USART3)
   {
   /* USER CODE BEGIN USART3_MspInit 0 */
-
+  /* PB10/PB11 必须选择 AF7；Pi 与 STM32 均为 3.3 V TTL 且必须共地。 */
   /* USER CODE END USART3_MspInit 0 */
 
   /** Initializes the peripherals clocks

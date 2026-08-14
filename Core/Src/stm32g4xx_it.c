@@ -2,7 +2,7 @@
 /**
   ******************************************************************************
   * @file    stm32g4xx_it.c
-  * @brief   Interrupt Service Routines.
+  * @brief   Cortex-M4、DMA 与两路 UART 中断入口
   ******************************************************************************
   * @attention
   *
@@ -51,7 +51,13 @@
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+/*
+ * 中断层只把控制权交给 HAL：
+ * - DMA1 Channel1/USART3：树莓派目标帧接收；
+ * - DMA1 Channel2/UART4：HWT101 接收；
+ * - HAL_UARTEx_RxEventCallback() 位于 App/Src/app.c，负责把 DMA 数据移入环形缓冲。
+ * 所有 CRC、传感器语义和电机决策都在主循环执行，避免 ISR 过长。
+ */
 /* USER CODE END 0 */
 
 /* External variables --------------------------------------------------------*/

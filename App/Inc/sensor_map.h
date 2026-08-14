@@ -6,6 +6,7 @@
 
 typedef enum
 {
+  /* 枚举值同时就是 stable_detected_mask 中的位序。 */
   SENSOR_CH_IN1 = 0,
   SENSOR_CH_IN2,
   SENSOR_CH_IN3,
@@ -17,7 +18,7 @@ typedef enum
   SENSOR_CHANNEL_COUNT
 } SensorChannel_t;
 
-/* Physical layout confirmed by the 2026-08-11 single-obstruction test. */
+/* 2026-08-11 逐管遮挡实测确认的物理位置，禁止凭丝印或旧工程重新猜测。 */
 typedef enum
 {
   SENSOR_POSITION_REAR_RIGHT = SENSOR_CH_IN1,
@@ -45,10 +46,12 @@ typedef enum
 
 typedef struct
 {
+  /* HAL GPIO 端口和引脚掩码，例如 GPIOB + GPIO_PIN_1。 */
   GPIO_TypeDef *port;
   uint16_t pin;
 } SensorHardware_t;
 
+/** @brief 把逻辑通道转换为 HAL GPIO；越界时返回 NULL。 */
 const SensorHardware_t *SensorMap_Get(SensorChannel_t channel);
 
 #endif /* SENSOR_MAP_H */

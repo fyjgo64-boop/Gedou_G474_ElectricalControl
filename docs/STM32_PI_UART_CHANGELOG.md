@@ -173,3 +173,22 @@ Keil Watch 中展开 `g_debug_demo_state.pi_link`：
 - 正式 AXF SHA-256 为
   `BFF004CC23D7BA28B4DC22EFA069C29E022AC80FC07287AA09FF4142EC5AF766`；正式 HEX
   SHA-256 为 `966F90DFC97C2A84DCC3A8C9B0D7219F88A50E9394DE0BD42E1786CD5F9FF373`。
+
+## 2026-08-15：STM32 自有代码中文注释完善
+
+- 注释范围覆盖 `App/Inc`、`App/Src`，以及 `Core/Src` 中与应用相关且可由 CubeMX 保留的
+  `USER CODE` 区域；没有批量修改 STM32 HAL、CMSIS、启动文件或第三方库。
+- 配置文件按时钟/PWM、光电输入、Pi USART3、HWT101 UART4、启动、登台、边缘退避、Pi 目标控制
+  和航向保持分组，明确每个关键参数的单位、极性及安全作用。
+- 协议代码写明 12 字节 `TARGET_INFO` 的逐字节布局、小端序、CRC-8/SMBUS 覆盖范围、序号回绕、
+  超时语义和旧 `0xBB` 协议兼容方式。
+- 电机、光电管、IMU 和 DMA 环形缓冲代码补充初始化顺序、数据流、故障恢复、看门狗以及低有效
+  输入语义；特别注明前进矩阵 `{+,+,-,-}` 与 M1..M4 机械位置。
+- 比赛 FSM 在代码对应分支注明每个状态的进入/退出条件、前进登台方向、边缘左右映射、转弯 IMU
+  与定时回退，以及 `FAULT > 重登 > 边缘 > Pi > 巡逻` 的固定安全优先级。
+- 对 33 个已修改 C/H 文件执行去注释、去空白后的逐字符比较，结果全部一致，确认没有改变变量、
+  宏值、控制流、协议字节或外设配置。
+- 使用隔离工程和 ARMCC 5.06 update 7 完成全量 Rebuild：Code=18148、RO-data=668、
+  RW-data=136、ZI-data=3976，`0 Error(s), 0 Warning(s)`；生成 HEX 的 SHA-256 仍为
+  `966F90DFC97C2A84DCC3A8C9B0D7219F88A50E9394DE0BD42E1786CD5F9FF373`，与注释前正式固件
+  完全一致，因此本轮无需重新烧录。

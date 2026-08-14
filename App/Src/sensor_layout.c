@@ -1,9 +1,11 @@
 #include "sensor_layout.h"
 
+/* 将去抖后的位掩码转换为可读机械方位，方便状态机与 Keil Watch 使用。 */
 SensorLayoutState_t g_sensor_layout_state;
 
 static uint8_t SensorLayout_CountBits(uint8_t mask)
 {
+  /* Brian Kernighan 位计数：每次清除最低的一个 1。 */
   uint8_t count = 0U;
   while (mask != 0U)
   {
@@ -21,6 +23,7 @@ static SensorPosition_t SensorLayout_DecodeSingle(uint8_t mask)
   {
     return SENSOR_POSITION_NONE;
   }
+  /* x&(x-1) 非 0 表示至少有两个检测位。 */
   if ((mask & (uint8_t)(mask - 1U)) != 0U)
   {
     return SENSOR_POSITION_MULTIPLE;
@@ -38,6 +41,7 @@ static SensorPosition_t SensorLayout_DecodeSingle(uint8_t mask)
 
 static SensorPattern_t SensorLayout_DecodePattern(uint8_t mask, uint8_t detection_count)
 {
+  /* 只为业务明确使用的精确组合命名，避免把任意多管组合误赋予特殊含义。 */
   if (mask == 0U)
   {
     return SENSOR_PATTERN_NONE;
@@ -63,6 +67,7 @@ static SensorPattern_t SensorLayout_DecodePattern(uint8_t mask, uint8_t detectio
 
 void SensorLayout_Update(uint8_t stable_mask)
 {
+  /* 所有派生字段均来自同一个 stable_mask，保证单次调试快照内部一致。 */
   g_sensor_layout_state.stable_mask = stable_mask;
   g_sensor_layout_state.front_mask = stable_mask & SENSOR_MASK_FRONT;
   g_sensor_layout_state.front_straight_mask = stable_mask & SENSOR_MASK_FRONT_STRAIGHT;

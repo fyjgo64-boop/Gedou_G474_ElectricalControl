@@ -2,8 +2,7 @@
 /**
   ******************************************************************************
   * @file    dma.c
-  * @brief   This file provides code for the configuration
-  *          of all the requested memory to memory DMA transfers.
+  * @brief   USART3 与 UART4 接收 DMA 中断配置
   ******************************************************************************
   * @attention
   *
@@ -22,7 +21,11 @@
 #include "dma.h"
 
 /* USER CODE BEGIN 0 */
-
+/*
+ * DMA1 Channel1：USART3_RX（Pi TARGET_INFO），中断抢占优先级 1。
+ * DMA1 Channel2：UART4_RX（HWT101），中断抢占优先级 1。
+ * UART 外设中断优先级为 2，因此 DMA 搬运可优先完成；协议解析留在主循环。
+ */
 /* USER CODE END 0 */
 
 /*----------------------------------------------------------------------------*/
