@@ -11,13 +11,13 @@ typedef enum
   BATTLE_STATE_BOOT = 0,
   /* 等待 KEY1 或遮挡式启动条件，始终停车。 */
   BATTLE_STATE_WAIT_START,
-  /* 前进登台：阶梯加速、恒速检测、失败退开、减速和稳定。 */
+  /* 车尾朝 6 cm 垂直台沿倒车登台：阶梯加速、恒速检测、失败前移、减速和稳定。 */
   BATTLE_STATE_CLIMB_ACCEL,
   BATTLE_STATE_CLIMB_RUN,
-  BATTLE_STATE_CLIMB_RETRY_BACK,
+  BATTLE_STATE_CLIMB_RETRY_FORWARD,
   BATTLE_STATE_CLIMB_DECEL,
   BATTLE_STATE_CLIMB_SETTLE,
-  /* 兼容旧倒车登台方案；当前实车配置默认不会进入。 */
+  /* 倒车登台后原地左转约 180°，使车头重新朝向台内。 */
   BATTLE_STATE_CLIMB_TURN_AROUND,
   /* 台上巡逻与 Pi 目标控制共享此状态，边缘保护优先级最高。 */
   BATTLE_STATE_PATROL_FORWARD,

@@ -69,21 +69,22 @@
 #define START_SENSOR_REQUIRED_MASK           0xBEU
 #define START_SENSOR_HOLD_MS                  100U
 
-/* ============================== 前进登台 ============================== */
-/* 实车车头朝向坡台，登台必须使用 GO；失败后短暂 BACK 退开再重试。 */
+/* ============================== 倒车冲上 6 cm 擂台 ============================== */
+/* 实车车尾朝向无坡面的垂直台沿：登台使用 BACK；失败后短暂 GO 前移离开台沿再重试。 */
 #define CLIMB_ACCEL_TARGET_SPEED               56U
 #define CLIMB_ACCEL_STEP_SPEED                  4U
 #define CLIMB_ACCEL_STEP_MS                    50U
 #define CLIMB_ATTEMPT_TIMEOUT_MS             3000U
-#define CLIMB_RETRY_BACK_SPEED                 15U
-#define CLIMB_RETRY_BACK_MS                  1000U
+#define CLIMB_RETRY_FORWARD_SPEED              15U
+#define CLIMB_RETRY_FORWARD_MS               1000U
 #define CLIMB_DECEL_END_SPEED                  20U
 #define CLIMB_DECEL_STEP_SPEED                  4U
 #define CLIMB_DECEL_STEP_MS                    40U
 #define CLIMB_SETTLE_MS                       100U
 
-/* 前进登台后车头已经指向台内，默认禁止旧版倒车登台所需的 180° 转身。 */
-#define CLIMB_TURN_AROUND_ENABLE                 0U
+/* F4 原工程：倒车冲上台面并稳定后左转约 427 ms 完成 180°；默认按定时方式复现。 */
+#define CLIMB_TURN_AROUND_ENABLE                 1U
+#define CLIMB_TURN_USE_IMU                       0U
 #define CLIMB_TURN_TARGET_DEG                180.0F
 #define CLIMB_TURN_SLOWDOWN_DEG              140.0F
 #define CLIMB_TURN_TOLERANCE_DEG              20.0F
@@ -161,6 +162,10 @@
 #if ((CLIMB_TURN_AROUND_ENABLE != 0U) && \
      (CLIMB_TURN_AROUND_ENABLE != 1U))
 #error "CLIMB_TURN_AROUND_ENABLE must be 0 or 1"
+#endif
+
+#if ((CLIMB_TURN_USE_IMU != 0U) && (CLIMB_TURN_USE_IMU != 1U))
+#error "CLIMB_TURN_USE_IMU must be 0 or 1"
 #endif
 
 #if ((PI_TARGET_ALIGN_MAX_DEG <= 0) || \

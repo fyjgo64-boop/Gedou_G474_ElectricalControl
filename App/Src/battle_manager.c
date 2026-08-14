@@ -13,7 +13,7 @@
 /*
  * 格斗机器人比赛非阻塞有限状态机
  * --------------------------------------------------------------------------
- * 主流程：BOOT 安全中位 → WAIT_START → 前进登台 → PATROL_FORWARD。
+ * 主流程：BOOT 安全中位 → WAIT_START → 车尾朝 6 cm 垂直台沿倒车登台 → 台上左转 180° → PATROL_FORWARD。
  * 台上优先级固定为：FAULT/电机保护 > 重新登台 > 光电边缘退避 > Pi 目标动作 > 默认巡逻。
  * 所有时序都使用毫秒 tick，不调用 HAL_Delay()；每次循环只执行当前状态的一小步。
  */
@@ -177,10 +177,18 @@ static void Battle_EnterState(BattleState_t state, uint32_t now_ms)
     /* 从实际最近一次命令速度开始减速，避免速度台阶。 */
     s_climb_decel_start_speed = s_climb_command_speed;
   }
-  else if ((state == BATTLE_STATE_CLIMB_TURN_AROUND) ||
-           (state == BATTLE_STATE_ESCAPE_TURN))
+  else if (state == BATTLE_STATE_CLIMB_TURN_AROUND)
   {
-    /* 两类转弯共用 IMU 累计/定时回退控制器。 */
+    /* F4 的 turn_back() 固定左转 427 ms；默认禁用 IMU 以复现已验证的机械时序。 */
+#if (CLIMB_TURN_USE_IMU != 0U)
+    Battle_StartTurn(&imu);
+#else
+    Battle_StartTurn(NULL);
+#endif
+  }
+  else if (state == BATTLE_STATE_ESCAPE_TURN)
+  {
+    /* 台上边缘退避仍可使用 IMU，失效时自动回退到 F4 的 365 ms 定时转弯。 */
     Battle_StartTurn(&imu);
   }
   else if (state == BATTLE_STATE_PATROL_FORWARD)
@@ -432,7 +440,7 @@ void BattleManager_Process(uint32_t now_ms)
           ((ROBOT_START_MODE == ROBOT_START_MODE_SENSOR_COVER) &&
            sensor_start))
       {
-        /* 启动只触发一次，随后进入前进登台加速。 */
+        /* 启动只触发一次；此时车尾朝 6 cm 垂直台沿，随后倒车冲上擂台。 */
         g_battle_debug.start_triggered = true;
         Battle_EnterState(BATTLE_STATE_CLIMB_ACCEL, now_ms);
       }
@@ -441,7 +449,7 @@ void BattleManager_Process(uint32_t now_ms)
 
     case BATTLE_STATE_CLIMB_ACCEL:
     {
-      /* 阶梯加速：每 50 ms 增加 4 个旧速度单位，降低上坡起步冲击。 */
+      /* 阶梯加速：每 50 ms 增加 4 个旧速度单位，降低冲击台沿时的机械冲击。 */
       uint32_t speed = (elapsed_ms / CLIMB_ACCEL_STEP_MS) *
         CLIMB_ACCEL_STEP_SPEED;
       if (Battle_IsClimbComplete())
@@ -453,8 +461,8 @@ void BattleManager_Process(uint32_t now_ms)
       if (speed >= CLIMB_ACCEL_TARGET_SPEED)
       {
         speed = CLIMB_ACCEL_TARGET_SPEED;
-        /* 当前机械安装为车头朝坡台，登台方向必须是 GO。 */
-        if (!Battle_Command(MOTION_GO, (uint8_t)speed, now_ms))
+        /* F4 shangtai() 使用 run(back, i)：当前实车车尾朝台沿，必须倒车冲上台面。 */
+        if (!Battle_Command(MOTION_BACK, (uint8_t)speed, now_ms))
         {
           Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
         }
@@ -465,7 +473,7 @@ void BattleManager_Process(uint32_t now_ms)
         }
         break;
       }
-      if (!Battle_Command(MOTION_GO, (uint8_t)speed, now_ms))
+      if (!Battle_Command(MOTION_BACK, (uint8_t)speed, now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -477,7 +485,7 @@ void BattleManager_Process(uint32_t now_ms)
     }
 
     case BATTLE_STATE_CLIMB_RUN:
-      /* 目标速度恒速前进，持续检测登台沿和单次尝试 3 s 超时。 */
+      /* 目标速度恒速倒车，持续检测登台沿和单次尝试 3 s 超时。 */
       if (Battle_IsClimbComplete())
       {
         Battle_EnterState(BATTLE_STATE_CLIMB_DECEL, now_ms);
@@ -485,10 +493,10 @@ void BattleManager_Process(uint32_t now_ms)
       else if ((uint32_t)(now_ms - s_climb_attempt_start_tick_ms) >=
                CLIMB_ATTEMPT_TIMEOUT_MS)
       {
-        /* 未登台时短暂后退离开坡面，再重新建立完整传感器沿。 */
-        Battle_EnterState(BATTLE_STATE_CLIMB_RETRY_BACK, now_ms);
+        /* 未登台时短暂向前离开台沿，再重新建立完整传感器沿。 */
+        Battle_EnterState(BATTLE_STATE_CLIMB_RETRY_FORWARD, now_ms);
       }
-      else if (!Battle_Command(MOTION_GO, CLIMB_ACCEL_TARGET_SPEED, now_ms))
+      else if (!Battle_Command(MOTION_BACK, CLIMB_ACCEL_TARGET_SPEED, now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -498,13 +506,13 @@ void BattleManager_Process(uint32_t now_ms)
       }
       break;
 
-    case BATTLE_STATE_CLIMB_RETRY_BACK:
-      /* 重试退开阶段不判断登台完成；时间到后从 0 重新加速。 */
-      if (elapsed_ms >= CLIMB_RETRY_BACK_MS)
+    case BATTLE_STATE_CLIMB_RETRY_FORWARD:
+      /* F4 超时处理：向前离开垂直台沿 1 s，再从 0 重新倒车加速。 */
+      if (elapsed_ms >= CLIMB_RETRY_FORWARD_MS)
       {
         Battle_EnterState(BATTLE_STATE_CLIMB_ACCEL, now_ms);
       }
-      else if (!Battle_Command(MOTION_BACK, CLIMB_RETRY_BACK_SPEED, now_ms))
+      else if (!Battle_Command(MOTION_GO, CLIMB_RETRY_FORWARD_SPEED, now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -512,7 +520,7 @@ void BattleManager_Process(uint32_t now_ms)
 
     case BATTLE_STATE_CLIMB_DECEL:
     {
-      /* 识别到登台沿后仍沿 GO 方向平滑减速，避免突然中位造成滑落。 */
+      /* F4 在检测到登台沿后仍沿 BACK 方向平滑减速，避免突然中位造成滑落。 */
       const uint32_t reduction = (elapsed_ms / CLIMB_DECEL_STEP_MS) *
         CLIMB_DECEL_STEP_SPEED;
       uint32_t speed;
@@ -527,7 +535,7 @@ void BattleManager_Process(uint32_t now_ms)
       speed = (reduction >= (uint32_t)(s_climb_decel_start_speed -
         CLIMB_DECEL_END_SPEED)) ? CLIMB_DECEL_END_SPEED :
         ((uint32_t)s_climb_decel_start_speed - reduction);
-      if (!Battle_Command(MOTION_GO, (uint8_t)speed, now_ms))
+      if (!Battle_Command(MOTION_BACK, (uint8_t)speed, now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -544,16 +552,17 @@ void BattleManager_Process(uint32_t now_ms)
       if (elapsed_ms >= CLIMB_SETTLE_MS)
       {
 #if (CLIMB_TURN_AROUND_ENABLE != 0U)
+        /* 倒车登台后车头仍朝台外，按 F4 turn_back() 左转约 180°。 */
         Battle_EnterState(BATTLE_STATE_CLIMB_TURN_AROUND, now_ms);
 #else
-        /* 前进登台后车头朝台内，直接巡台；禁止旧倒车方案的 180° 转身。 */
+        /* 仅供未来改变机械朝向时使用；当前车尾朝台沿的配置不得关闭转身。 */
         Battle_EnterState(BATTLE_STATE_PATROL_FORWARD, now_ms);
 #endif
       }
       break;
 
     case BATTLE_STATE_CLIMB_TURN_AROUND:
-      /* 当前前进登台配置不会进入；仅为旧倒车登台机械布局保留。 */
+      /* 对照 F4 turn_back()：MOTION_LEFT、speed 30、无 IMU时持续 427 ms。 */
       if (Battle_ProcessTurn(MOTION_LEFT,
                              CLIMB_TURN_TARGET_DEG,
                              CLIMB_TURN_SLOWDOWN_DEG,
@@ -664,7 +673,7 @@ void BattleManager_Process(uint32_t now_ms)
       break;
 
     case BATTLE_STATE_RECLIMB:
-      /* 预留给未来独立掉台传感器：低速接近坡台后重新进入登台加速。 */
+      /* 预留给未来独立掉台传感器：低速接近台沿后重新进入登台加速。 */
       if (elapsed_ms >= RECLIMB_APPROACH_MS)
       {
         Battle_EnterState(BATTLE_STATE_CLIMB_ACCEL, now_ms);
