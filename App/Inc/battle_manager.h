@@ -11,7 +11,7 @@ typedef enum
   BATTLE_STATE_WAIT_START,
   BATTLE_STATE_CLIMB_ACCEL,
   BATTLE_STATE_CLIMB_RUN,
-  BATTLE_STATE_CLIMB_RETRY_FORWARD,
+  BATTLE_STATE_CLIMB_RETRY_BACK,
   BATTLE_STATE_CLIMB_DECEL,
   BATTLE_STATE_CLIMB_SETTLE,
   BATTLE_STATE_CLIMB_TURN_AROUND,
@@ -29,6 +29,17 @@ typedef enum
   BATTLE_PHASE_TURN_SLOW,
   BATTLE_PHASE_TURN_TIMED_FALLBACK
 } BattlePhase_t;
+
+typedef enum
+{
+  BATTLE_PI_ACTION_NONE = 0,
+  BATTLE_PI_ACTION_HOLD,
+  BATTLE_PI_ACTION_TURN_LEFT,
+  BATTLE_PI_ACTION_TURN_RIGHT,
+  BATTLE_PI_ACTION_PUSH,
+  BATTLE_PI_ACTION_AVOID_LEFT,
+  BATTLE_PI_ACTION_AVOID_RIGHT
+} BattlePiAction_t;
 
 typedef struct
 {
@@ -57,9 +68,13 @@ typedef struct
   int16_t command_turn;
   bool pi_frame_fresh;
   bool pi_target_valid;
+  bool pi_target_stable;
+  bool pi_control_latched;
   PiTargetType_t pi_target;
+  BattlePiAction_t pi_action;
   int16_t pi_bearing_deg;
   uint16_t pi_distance_mm;
+  uint8_t pi_confidence;
 } BattleDebugState_t;
 
 extern BattleDebugState_t g_battle_debug;

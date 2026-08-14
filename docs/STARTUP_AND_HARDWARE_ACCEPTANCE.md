@@ -7,11 +7,11 @@
 - 登台成功：本次尝试先稳定检测到 IN4+IN5 贴地（`0x18`），再检测到任一侧腾空。
 - 巡台边缘：IN5 腾空为左侧危险，IN4 腾空为右侧危险。
 - 掉台后主动重新登台：`BATTLE_RECLIMB_*` 仍为 `0x00`，等待独立掉台传感器映射。
-- Pi `TARGET_INFO`：继续接收和观察，本版不直接控制电机。
+- Pi `TARGET_INFO`：有效目标控制对准/推进，禁撞目标控制转开；光电边缘保护始终优先。
 
 > **重要：**当前源码已修正，但只有重新 Build + Download 后 MCU 才会执行新逻辑。首次验证必须先
 > 架空四轮或断开电机动力，人工依次模拟 `0x18 -> 0x08` 和 `0x18 -> 0x10`；人员保持在总电源
-> 开关旁。若本次尝试从未稳定见到 `0x18`，3 s 后仍会前进 1 s 并重新尝试，不会直接判定成功。
+> 开关旁。若本次尝试从未稳定见到 `0x18`，3 s 后会后退 1 s 并重新尝试，不会直接判定成功。
 
 ## 接线
 
@@ -37,7 +37,7 @@
 3. Keil Watch 确认 `g_battle_debug.battle_state == BATTLE_STATE_WAIT_START`、
    `start_triggered=false`、`command_forward=0`、`command_turn=0`。
 4. 启动 Pi 上的 ROS 2 串口节点（见下文），确认 `pi_frame_fresh` 周期变为 true。
-5. 正常 KEY 模式下，比赛发令后才按下 PB6，稳定松开后开始倒车登台 FSM。
+5. 正常 KEY 模式下，比赛发令后才按下 PB6，稳定松开后开始前进登台 FSM。
 6. 紧急停止必须断开电机/整车总电源。软件 `FAULT` 和 250 ms watchdog 是辅助保护，
    不代替物理断电。
 
@@ -51,7 +51,8 @@ Watch 1 已加入 `g_battle_debug`，建议展开以下字段：
   `climb_attempt_count`、`climb_elapsed_ms`；
 - `imu_valid`、`yaw_deg`、`yaw_rate_dps`；
 - `command_forward`、`command_turn`；
-- `pi_frame_fresh`、`pi_target_valid`、`pi_target`、`pi_bearing_deg`、`pi_distance_mm`。
+- `pi_frame_fresh`、`pi_target_valid`、`pi_target_stable`、`pi_control_latched`、`pi_target`、
+  `pi_action`、`pi_bearing_deg`、`pi_distance_mm`、`pi_confidence`。
 
 还可以观察 `TIM2->CCR1..CCR4`：停止时应均为 1500。
 `g_forward_demo_request` 在当前比赛构建中已禁用，写 1 不会触发电机。
@@ -76,8 +77,9 @@ docker exec computer-sensor-stm32-link bash -lc '
   ros2 topic hz /serial/tx'
 ```
 
-当前模拟节点发布对手、-32°、780 mm、置信度 94；以后摄像头/雷达融合节点接管
-`/perception/target_info`，串口编码和 STM32 接收不变。
+只有显式设置 `USE_TARGET_SIMULATOR=1` 时，模拟节点才发布对手、-32°、780 mm、置信度 94。
+比赛启动使用 `./scripts/start_all_desktop.sh`，由摄像头/雷达融合节点接管
+`/perception/target_info`；串口编码和 STM32 接收层保持不变。
 
 ## 2026-08-13 真实硬件验收结果
 
@@ -109,13 +111,30 @@ docker exec computer-sensor-stm32-link bash -lc '
 - 本轮无界面 Keil Watch 自动脚本未按预期退出，所以未将本轮 RAM/CCR 自动读取记为通过；
   已在退出调试会话后重新执行一次完整下载与 Verify，确保 MCU 恢复独立运行。
 
+## 2026-08-15 完整系统联调结果
+
+- 修正后的正式固件以 ARMCC 5.06u7 构建，Code=18148、RO-data=668、RW-data=136、
+  ZI-data=3976，结果为 `0 Error(s), 0 Warning(s)`。
+- GPIO14/PB11 的真实 Pi→STM32 链路在 115200 8N1 下连续完成三组 3 秒测试；每组 STM32
+  均解析 150 帧且 CRC、格式、序号间隙错误为 0。动作依次为右转对准、对准后推进、禁撞目标
+  向右避让。测试期间 `battle_state=WAIT_START`，四轮没有获得运动命令。
+- 临时调试固件只用于 CMSIS-DAP 读取 RAM；完成后已于 01:46:19 恢复正式固件并出现
+  `Programming Done / Verify OK`。正式 AXF/HEX SHA-256 分别为
+  `BFF004CC23D7BA28B4DC22EFA069C29E022AC80FC07287AA09FF4142EC5AF766` 和
+  `966F90DFC97C2A84DCC3A8C9B0D7219F88A50E9394DE0BD42E1786CD5F9FF373`。
+- Pi 5 已用 `start_all_desktop.sh` 恢复正式程序：9 个业务节点与 RViz2 均在运行，N10 `/scan`
+  约 9.99 Hz，相机约 19.73 Hz，AprilTag 窗口和 RViz2 均已启动，Linux 串口桥真实打开
+  `/dev/ttyAMA0`。
+- 当前 `/lidar/platform_state` 为 `UNKNOWN`，所以正式融合输出安全的 `TARGET_NONE`；这是未确认
+  车辆在台面上时的设计门控。上台状态识别与实车运动仍须按下节在架空/受控条件下完成场测。
+
 ## 停止树莓派节点
 
 ```bash
-docker stop computer-sensor-stm32-link
+docker rm -f computer-sensor-rviz computer-sensor-fusion
 ```
 
 ## 第一次场测
 
 严格按 `docs/BATTLE_FSM_FIELD_TEST.md` 的 J 节执行：电机架空→基本方向→地面低速直行→
-非接触启动→静态复核 `0x18/0x08/0x10`→倒车登台→转身→复核左右边缘→巡台→重新登台。
+非接触启动→静态复核 `0x18/0x08/0x10`→前进登台→确认不转身→复核左右边缘→巡台→重新登台。

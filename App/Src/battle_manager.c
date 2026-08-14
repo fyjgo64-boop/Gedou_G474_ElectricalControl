@@ -25,6 +25,8 @@ static Motion_t s_escape_turn_motion;
 static bool s_turn_use_imu;
 static float s_turn_last_yaw_deg;
 static float s_turn_accumulated_deg;
+static PiTargetState_t s_pi_target;
+static bool s_pi_control_latched;
 
 static float Battle_AbsFloat(float value)
 {
@@ -218,14 +220,55 @@ static void Battle_UpdateDebugInputs(uint32_t now_ms)
   g_battle_debug.heading_turn_correction = heading.turn_correction;
   g_battle_debug.pi_frame_fresh = pi.frame_fresh;
   g_battle_debug.pi_target_valid = pi.target_valid;
+  g_battle_debug.pi_target_stable = pi.target_stable;
   g_battle_debug.pi_target = pi.target;
   g_battle_debug.pi_bearing_deg = pi.bearing_deg;
   g_battle_debug.pi_distance_mm = pi.distance_mm;
+  g_battle_debug.pi_confidence = pi.confidence;
   g_battle_debug.climb_elapsed_ms =
     ((g_battle_debug.battle_state == BATTLE_STATE_CLIMB_ACCEL) ||
      (g_battle_debug.battle_state == BATTLE_STATE_CLIMB_RUN)) ?
     (uint32_t)(now_ms - s_climb_attempt_start_tick_ms) : 0U;
   Battle_HandlePiTarget(&pi);
+}
+
+static bool Battle_CommandPiTarget(uint32_t now_ms)
+{
+  switch (g_battle_debug.pi_action)
+  {
+    case BATTLE_PI_ACTION_TURN_LEFT:
+      return Battle_Command(MOTION_LEFT,
+                            (Battle_AbsFloat((float)s_pi_target.bearing_deg) >=
+                             (float)PI_TARGET_TURN_FAST_THRESHOLD_DEG) ?
+                            PI_TARGET_TURN_FAST_SPEED :
+                            PI_TARGET_TURN_SLOW_SPEED,
+                            now_ms);
+
+    case BATTLE_PI_ACTION_TURN_RIGHT:
+      return Battle_Command(MOTION_RIGHT,
+                            (Battle_AbsFloat((float)s_pi_target.bearing_deg) >=
+                             (float)PI_TARGET_TURN_FAST_THRESHOLD_DEG) ?
+                            PI_TARGET_TURN_FAST_SPEED :
+                            PI_TARGET_TURN_SLOW_SPEED,
+                            now_ms);
+
+    case BATTLE_PI_ACTION_PUSH:
+      return Battle_Command(MOTION_GO, PI_TARGET_PUSH_SPEED, now_ms);
+
+    case BATTLE_PI_ACTION_AVOID_LEFT:
+      return Battle_Command(MOTION_LEFT, PI_TARGET_AVOID_SPEED, now_ms);
+
+    case BATTLE_PI_ACTION_AVOID_RIGHT:
+      return Battle_Command(MOTION_RIGHT, PI_TARGET_AVOID_SPEED, now_ms);
+
+    case BATTLE_PI_ACTION_HOLD:
+      /* 已对准但 Pi 尚未确认可撞，或目标链路刚丢失：必须停车等待。 */
+      return Battle_Command(MOTION_STOP, 0U, now_ms);
+
+    case BATTLE_PI_ACTION_NONE:
+    default:
+      return false;
+  }
 }
 
 static bool Battle_CheckSensorCoverStart(uint32_t now_ms)
@@ -309,6 +352,8 @@ void BattleManager_Init(uint32_t now_ms)
   s_climb_decel_start_speed = 0U;
   s_sensor_hold_active = false;
   s_escape_turn_motion = MOTION_LEFT;
+  memset(&s_pi_target, 0, sizeof(s_pi_target));
+  s_pi_control_latched = false;
   HeadingHold_Init(now_ms);
   Battle_EnterState(BATTLE_STATE_BOOT, now_ms);
 }
@@ -356,7 +401,8 @@ void BattleManager_Process(uint32_t now_ms)
       if (speed >= CLIMB_ACCEL_TARGET_SPEED)
       {
         speed = CLIMB_ACCEL_TARGET_SPEED;
-        if (!Battle_Command(MOTION_BACK, (uint8_t)speed, now_ms))
+        /* 当前机械安装为车头朝坡台，登台方向必须是 GO。 */
+        if (!Battle_Command(MOTION_GO, (uint8_t)speed, now_ms))
         {
           Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
         }
@@ -367,7 +413,7 @@ void BattleManager_Process(uint32_t now_ms)
         }
         break;
       }
-      if (!Battle_Command(MOTION_BACK, (uint8_t)speed, now_ms))
+      if (!Battle_Command(MOTION_GO, (uint8_t)speed, now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -386,9 +432,9 @@ void BattleManager_Process(uint32_t now_ms)
       else if ((uint32_t)(now_ms - s_climb_attempt_start_tick_ms) >=
                CLIMB_ATTEMPT_TIMEOUT_MS)
       {
-        Battle_EnterState(BATTLE_STATE_CLIMB_RETRY_FORWARD, now_ms);
+        Battle_EnterState(BATTLE_STATE_CLIMB_RETRY_BACK, now_ms);
       }
-      else if (!Battle_Command(MOTION_BACK, CLIMB_ACCEL_TARGET_SPEED, now_ms))
+      else if (!Battle_Command(MOTION_GO, CLIMB_ACCEL_TARGET_SPEED, now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -398,12 +444,12 @@ void BattleManager_Process(uint32_t now_ms)
       }
       break;
 
-    case BATTLE_STATE_CLIMB_RETRY_FORWARD:
-      if (elapsed_ms >= CLIMB_RETRY_FORWARD_MS)
+    case BATTLE_STATE_CLIMB_RETRY_BACK:
+      if (elapsed_ms >= CLIMB_RETRY_BACK_MS)
       {
         Battle_EnterState(BATTLE_STATE_CLIMB_ACCEL, now_ms);
       }
-      else if (!Battle_Command(MOTION_GO, CLIMB_RETRY_FORWARD_SPEED, now_ms))
+      else if (!Battle_Command(MOTION_BACK, CLIMB_RETRY_BACK_SPEED, now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -424,7 +470,7 @@ void BattleManager_Process(uint32_t now_ms)
       speed = (reduction >= (uint32_t)(s_climb_decel_start_speed -
         CLIMB_DECEL_END_SPEED)) ? CLIMB_DECEL_END_SPEED :
         ((uint32_t)s_climb_decel_start_speed - reduction);
-      if (!Battle_Command(MOTION_BACK, (uint8_t)speed, now_ms))
+      if (!Battle_Command(MOTION_GO, (uint8_t)speed, now_ms))
       {
         Battle_EnterState(BATTLE_STATE_FAULT, now_ms);
       }
@@ -439,7 +485,12 @@ void BattleManager_Process(uint32_t now_ms)
       Chassis_Stop();
       if (elapsed_ms >= CLIMB_SETTLE_MS)
       {
+#if (CLIMB_TURN_AROUND_ENABLE != 0U)
         Battle_EnterState(BATTLE_STATE_CLIMB_TURN_AROUND, now_ms);
+#else
+        /* 前进登台后车头朝台内，直接巡台；禁止旧倒车方案的 180° 转身。 */
+        Battle_EnterState(BATTLE_STATE_PATROL_FORWARD, now_ms);
+#endif
       }
       break;
 
@@ -491,6 +542,10 @@ void BattleManager_Process(uint32_t now_ms)
             MOTION_LEFT : MOTION_RIGHT;
         }
         Battle_EnterState(BATTLE_STATE_ESCAPE_BACK, now_ms);
+      }
+      else if (Battle_CommandPiTarget(now_ms))
+      {
+        /* Pi 目标控制已接管本周期；边缘危险仍在它之前拥有最高优先级。 */
       }
       else if (!HeadingHold_CommandForward(PATROL_FORWARD_SPEED, &imu, now_ms))
       {
@@ -568,6 +623,87 @@ void BattleManager_ForceFault(uint32_t now_ms)
 
 void Battle_HandlePiTarget(const PiTargetState_t *target)
 {
-  /* Reserved intentionally: Pi perception cannot command motors in this build. */
-  (void)target;
+  const bool actionable_type = (target != NULL) &&
+    ((target->target == PI_TARGET_OPPONENT) ||
+     (target->target == PI_TARGET_SCORE));
+  const bool avoid_type = (target != NULL) &&
+    ((target->target == PI_TARGET_AVOID) ||
+     (target->target == PI_TARGET_OBSTACLE));
+
+  if (target == NULL)
+  {
+    memset(&s_pi_target, 0, sizeof(s_pi_target));
+    s_pi_control_latched = false;
+    g_battle_debug.pi_action = BATTLE_PI_ACTION_NONE;
+    g_battle_debug.pi_control_latched = false;
+    return;
+  }
+
+  s_pi_target = *target;
+  if (!target->frame_fresh)
+  {
+    /* 曾经接管过目标后若串口超时，不允许自动恢复成盲目前进。 */
+    g_battle_debug.pi_action = s_pi_control_latched ?
+      BATTLE_PI_ACTION_HOLD : BATTLE_PI_ACTION_NONE;
+    g_battle_debug.pi_control_latched = s_pi_control_latched;
+    return;
+  }
+
+  if (!target->target_valid)
+  {
+    s_pi_control_latched = false;
+    g_battle_debug.pi_action = BATTLE_PI_ACTION_NONE;
+    g_battle_debug.pi_control_latched = false;
+    return;
+  }
+
+  if (avoid_type && target->bearing_valid)
+  {
+    s_pi_control_latched = true;
+    if (target->bearing_deg > 0)
+    {
+      g_battle_debug.pi_action = BATTLE_PI_ACTION_AVOID_RIGHT;
+    }
+    else if (target->bearing_deg < 0)
+    {
+      g_battle_debug.pi_action = BATTLE_PI_ACTION_AVOID_LEFT;
+    }
+    else
+    {
+      g_battle_debug.pi_action =
+        (PI_TARGET_AVOID_CENTER_TURN_LEFT != 0U) ?
+        BATTLE_PI_ACTION_AVOID_LEFT : BATTLE_PI_ACTION_AVOID_RIGHT;
+    }
+    g_battle_debug.pi_control_latched = true;
+    return;
+  }
+
+  if (!actionable_type || !target->bearing_valid || !target->distance_valid ||
+      (target->confidence < PI_TARGET_MIN_CONFIDENCE))
+  {
+    s_pi_control_latched = true;
+    g_battle_debug.pi_action = BATTLE_PI_ACTION_HOLD;
+    g_battle_debug.pi_control_latched = true;
+    return;
+  }
+
+  s_pi_control_latched = true;
+  g_battle_debug.pi_control_latched = true;
+  if (target->bearing_deg > PI_TARGET_ALIGN_MAX_DEG)
+  {
+    g_battle_debug.pi_action = BATTLE_PI_ACTION_TURN_LEFT;
+  }
+  else if (target->bearing_deg < -PI_TARGET_ALIGN_MAX_DEG)
+  {
+    g_battle_debug.pi_action = BATTLE_PI_ACTION_TURN_RIGHT;
+  }
+  else if (target->target_stable)
+  {
+    /* 仅 Pi 已对准并连续确认“不是禁撞 TAG”时，才允许进入推进行为。 */
+    g_battle_debug.pi_action = BATTLE_PI_ACTION_PUSH;
+  }
+  else
+  {
+    g_battle_debug.pi_action = BATTLE_PI_ACTION_HOLD;
+  }
 }

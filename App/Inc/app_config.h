@@ -56,18 +56,20 @@
 #define START_SENSOR_REQUIRED_MASK           0xBEU
 #define START_SENSOR_HOLD_MS                  100U
 
-/* Non-blocking backward-climb sequence, inherited conservatively from F407. */
+/* 实车车头朝向坡台，登台必须使用 GO；失败后短暂 BACK 退开再重试。 */
 #define CLIMB_ACCEL_TARGET_SPEED               56U
 #define CLIMB_ACCEL_STEP_SPEED                  4U
 #define CLIMB_ACCEL_STEP_MS                    50U
 #define CLIMB_ATTEMPT_TIMEOUT_MS             3000U
-#define CLIMB_RETRY_FORWARD_SPEED              15U
-#define CLIMB_RETRY_FORWARD_MS               1000U
+#define CLIMB_RETRY_BACK_SPEED                 15U
+#define CLIMB_RETRY_BACK_MS                  1000U
 #define CLIMB_DECEL_END_SPEED                  20U
 #define CLIMB_DECEL_STEP_SPEED                  4U
 #define CLIMB_DECEL_STEP_MS                    40U
 #define CLIMB_SETTLE_MS                       100U
 
+/* 前进登台后车头已经指向台内，默认禁止旧版倒车登台所需的 180° 转身。 */
+#define CLIMB_TURN_AROUND_ENABLE                 0U
 #define CLIMB_TURN_TARGET_DEG                180.0F
 #define CLIMB_TURN_SLOWDOWN_DEG              140.0F
 #define CLIMB_TURN_TOLERANCE_DEG              20.0F
@@ -90,6 +92,16 @@
 #define RECLIMB_APPROACH_SPEED                 10U
 #define RECLIMB_APPROACH_MS                   200U
 #define BATTLE_TURN_IMU_MAX_STEP_DEG          45.0F
+
+/* Pi 只给出目标语义；STM32 始终保留边缘保护和最终电机控制权。 */
+#define PI_TARGET_MIN_CONFIDENCE                50U
+#define PI_TARGET_ALIGN_MAX_DEG                   8
+#define PI_TARGET_TURN_FAST_THRESHOLD_DEG        30
+#define PI_TARGET_TURN_FAST_SPEED                20U
+#define PI_TARGET_TURN_SLOW_SPEED                12U
+#define PI_TARGET_PUSH_SPEED                     30U
+#define PI_TARGET_AVOID_SPEED                    15U
+#define PI_TARGET_AVOID_CENTER_TURN_LEFT           1U
 
 /* The separate legacy ADC drop/reclimb sensors have not been mapped on G474. */
 #define BATTLE_RECLIMB_ANY_MASK               0x00U
@@ -127,6 +139,17 @@
 
 #if ((HEADING_HOLD_ENABLE != 0U) && (HEADING_HOLD_ENABLE != 1U))
 #error "HEADING_HOLD_ENABLE must be 0 or 1"
+#endif
+
+#if ((CLIMB_TURN_AROUND_ENABLE != 0U) && \
+     (CLIMB_TURN_AROUND_ENABLE != 1U))
+#error "CLIMB_TURN_AROUND_ENABLE must be 0 or 1"
+#endif
+
+#if ((PI_TARGET_ALIGN_MAX_DEG <= 0) || \
+     (PI_TARGET_TURN_FAST_THRESHOLD_DEG <= PI_TARGET_ALIGN_MAX_DEG) || \
+     (PI_TARGET_MIN_CONFIDENCE > 100U))
+#error "Invalid Pi target control configuration"
 #endif
 
 #endif /* APP_CONFIG_H */

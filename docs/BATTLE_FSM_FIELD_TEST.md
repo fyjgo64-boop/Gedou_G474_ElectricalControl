@@ -46,32 +46,32 @@ docs/
 **赛规安全提醒：**发令前机器人必须保持静止。使用遮挡启动时，不要在进入
 `WAIT_START` 前就保持六路遮挡；应在发令后再遮挡并完成 100 ms 确认。
 
-## E. 倒车登台 FSM
+## E. 前进登台 FSM
 
 ```text
 WAIT_START
-  -> CLIMB_ACCEL          倒车 0, 4, ... 56，每 50 ms 增加 4
-  -> CLIMB_RUN            保持倒车 56，等待登台完成
-  -> CLIMB_RETRY_FORWARD  3 s 未完成则前进 15，持续 1 s 后重试
-  -> CLIMB_DECEL          完成后倒车 56 -> 20，每 40 ms 减少 4
+  -> CLIMB_ACCEL          前进 0, 4, ... 56，每 50 ms 增加 4
+  -> CLIMB_RUN            保持前进 56，等待登台完成
+  -> CLIMB_RETRY_BACK     3 s 未完成则后退 15，持续 1 s 后重试
+  -> CLIMB_DECEL          完成后前进 56 -> 20，每 40 ms 减少 4
   -> CLIMB_SETTLE         中位 100 ms
-  -> CLIMB_TURN_AROUND    左转约 180°，接近目标时减速
   -> PATROL_FORWARD
 ```
 
-转向优先使用 HWT101 的短时相对 yaw，左转角增大、右转角减小。IMU 无效时自动退化为时间转向；
-两条路径都有最大时间限制，不会永久卡在 TURN。业务 FSM 不含 `HAL_Delay` 或阻塞式等待。
+当前机械安装为车头朝坡台，因此前进完成登台后车头已经朝向台内，
+`CLIMB_TURN_AROUND_ENABLE=0U`，不会再执行旧倒车方案的 180° 转身。若以后机械朝向改变，必须先
+架空核对方向，才可显式开启该宏。业务 FSM 不含 `HAL_Delay` 或阻塞式等待。
 
 ## F. 从 F407 保守继承的初值
 
 | 行为 | 初值 |
 |---|---:|
-| 倒车登台加速 | 0..56，+4/50 ms |
+| 前进登台加速 | 0..56，+4/50 ms |
 | 单次登台 timeout | 3000 ms |
-| 失败后前进重试 | speed 15 / 1000 ms |
+| 失败后后退重试 | speed 15 / 1000 ms |
 | 成功后减速 | 56..20，-4/40 ms |
 | 减速后稳定 | 100 ms |
-| 180° 无 IMU 时间退化 | 427 ms |
+| 登台后 180° 转身 | 默认关闭 |
 | 巡台前进 | speed 20 |
 | 危险退避后退 | speed 30 / 500 ms |
 | 90° 无 IMU 时间退化 | 365 ms |
@@ -109,12 +109,13 @@ IMU invalid/超时时自动旁路为原始开环前进。
 `GYRO_YAW_RATE_BIAS_DPS`，然后从小到大调 `HEADING_KP`，最后用 `HEADING_KD` 和
 `HEADING_CORRECTION_MAX` 抑制摇摆。
 
-## I. Pi 协议保持不变
+## I. Pi 目标闭环
 
-`pi_link_protocol.h`、`vision_protocol.c`、`vision_uart.c` 本次未修改。12 字节帧仍为
+12 字节帧仍为
 `A5 5A 10 SEQ TYPE BEARING_LE DISTANCE_LE CONFIDENCE FLAGS CRC8`，多字节数为小端，CRC-8
-poly=`0x07`、init=`0x00`。Pi 目标只写入 `g_battle_debug` 供观察，不直接控制电机；
-Pi 超时也不会使 STM32 进入 `FAULT`。
+poly=`0x07`、init=`0x00`。边缘危险始终高于 Pi 指令；目标在左/右时原地转向，进入 ±8° 且
+Pi 连续确认稳定后才前进推进。`TARGET_AVOID`/`TARGET_OBSTACLE` 会朝目标相反方向转开；已由 Pi
+接管后若串口超时则停车等待，不恢复成盲目前进。必要逻辑均有中文注释。
 
 ## Keil 构建与观察
 
@@ -133,17 +134,16 @@ Pi 超时也不会使 STM32 进入 `FAULT`。
 ## J. 第一次上场测试顺序
 
 1. **电机架空**：断电后架起四轮，再上电；确认 2 s 内 CCR1..4 均为 1500，不按键时不动。
-2. **基本方向**：架空使用 KEY 模式，一人随时断电；核对倒车登台时 M1..M4 方向与
-   `{+,+,-,-}` 前进矩阵的反向一致，watchdog 停止有效。
+2. **基本方向**：架空使用 KEY 模式，一人随时断电；核对前进登台时 M1..M4 方向与
+   `{+,+,-,-}` 前进矩阵一致，watchdog 停止有效。
 3. **地面低速直行**：先保持 `HEADING_HOLD_ENABLE=0`，单独确认 speed 20 的方向和静态 trim 需求。
 4. **非接触启动**：仍架空，切换 SENSOR_COVER；逐路观察 `stable_sensor_mask`，确认
    `0xBE` 关系、持续计时及只触发一次。发令前不要遮挡六路。
 5. **贴地判据静态验证**：不驱动电机，确认两侧贴地为 `0x18`；分别抬起左/右前侧时依次看到
    `0x08` / `0x10`，同时观察 `front_left_ground`、`front_right_ground`。
-6. **倒车登台**：低功率、人员在断电开关旁，确认 `climb_ground_armed` 先由 false 变 true，
+6. **前进登台**：低功率、人员在断电开关旁，确认 `climb_ground_armed` 先由 false 变 true，
    随后一侧腾空才进入 `CLIMB_DECEL`；再调加速/超时。
-7. **180° 转身**：先看 `imu_valid` 与 yaw 正负，再调 target/slowdown/tolerance/timeout；拔掉 IMU 时必须按
-   427 ms 时间方案退出，不能卡死。
+7. **登台后朝向**：确认减速停车后直接进入巡台，绝不能再执行旧逻辑的 180° 转身。
 8. **边缘方向复核**：不运动电机，分左/右接近场地边缘，确认左侧腾空对应 IN5 位消失、
    右侧腾空对应 IN4 位消失。
 9. **巡台与退避**：低速验证左危险→后退→右转、右危险→后退→左转，然后才启用直行纠偏。

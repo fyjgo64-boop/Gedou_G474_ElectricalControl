@@ -140,3 +140,36 @@ Keil Watch 中展开 `g_debug_demo_state.pi_link`：
 - 默认 Keil target 已用 ARMCC 5.06u7 全量构建：Code=17716，`0 Error(s), 0 Warning(s)`；
   另以 `0x00 -> 0x08 -> 0x18 -> 0x08`、重试复位后 `0x00 -> 0x18 -> 0x10` 及四种巡台
   组合执行主机断言测试，全部通过。本次仅修正与编译，尚未重新烧录。
+
+## 2026-08-15：修正开局登台方向并接入 Pi 决策
+
+- 依据当前实车“车头朝坡台”的安装方式，将登台加速、持续运行和完成减速统一由 `MOTION_BACK`
+  修正为 `MOTION_GO`；底层 M1/M2/M3/M4 的已验证前进矩阵 `{+,+,-,-}` 保持不变。
+- 3 秒未完成时的重试动作相应由前进改为短暂后退；状态名改为 `CLIMB_RETRY_BACK`，避免名称与
+  实际动作相反。
+- 前进登台后车头已朝台内，默认关闭旧倒车方案所需的 180° 转身，稳定 100 ms 后直接进入巡台。
+- 检查相邻方向逻辑：IN5（前左贴地）腾空仍为左侧危险，后退后右转；IN4（前右贴地）腾空仍为
+  右侧危险，后退后左转。该部分与实测空间映射一致，未反转。
+- `Battle_HandlePiTarget()` 正式接入比赛 FSM：目标在左/右时转向，进入 ±8° 且连续稳定后推进；
+  `TARGET_AVOID`/`TARGET_OBSTACLE` 朝目标相反方向转开。光电边缘保护优先级最高。
+- Pi 接管后若串口帧超时，STM32 停车等待；置信度不足、距离或方位无效时也不推进，避免盲撞。
+- 在 `g_battle_debug` 中加入稳定标志、接管锁存、动作和置信度，便于 CMSIS-DAP 观察。
+- 上述必要 STM32 控制代码均补有中文注释，解释机械方向、安全优先级和失联行为。
+
+### 2026-08-15 实机串口与决策验收
+
+- ARMCC 5.06 update 7 隔离全量构建：Code=18148、RO-data=668、RW-data=136、
+  ZI-data=3976，`0 Error(s), 0 Warning(s)`。
+- CMSIS-DAP 读取确认 USART3 已启用 RX/TX、DMA RX 和 IDLE 中断，BRR=`0x05C4`；GPIOB
+  AFRH 的 PB10/PB11 均为 AF7。正式方向为 Pi GPIO14 TX → STM32 PB11 RX。
+- 在 STM32 始终停留 `WAIT_START`、不会驱动电机的条件下，分别由 Pi 5 以 50 Hz 发送三组
+  `TARGET_INFO`，每组运行 3 秒后均收到 150 个合法帧，CRC、格式和序号间隙错误均为 0：
+  - 对手 `-32 deg / 780 mm / 94%` → `BATTLE_PI_ACTION_TURN_RIGHT=3`；
+  - 对手 `0 deg / 600 mm / 90%` 且 stable → `BATTLE_PI_ACTION_PUSH=4`；
+  - 禁撞目标 `+20 deg / 500 mm / 90%` → `BATTLE_PI_ACTION_AVOID_RIGHT=6`。
+- 验收使用的断点与 3 秒观察 hook 只存在于 `C:\codex-stm32-inspect-20260815` 临时副本，
+  不在 Git 工程与正式固件中。验收后已重新下载正式 AXF，日志为
+  `Erase Done / Programming Done / Verify OK`（01:46:19）。
+- 正式 AXF SHA-256 为
+  `BFF004CC23D7BA28B4DC22EFA069C29E022AC80FC07287AA09FF4142EC5AF766`；正式 HEX
+  SHA-256 为 `966F90DFC97C2A84DCC3A8C9B0D7219F88A50E9394DE0BD42E1786CD5F9FF373`。
